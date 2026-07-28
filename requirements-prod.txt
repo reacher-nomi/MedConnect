@@ -1,0 +1,11 @@
+# MedConnect — production dependencies.
+# Used by Dockerfile.backend. Do NOT install these locally on Windows:
+# gunicorn imports fcntl, which does not exist there.
+
+-r requirements.txt
+
+# WSGI server. The Django dev server is single-threaded and not safe to expose.
+gunicorn==23.0.0
+
+# PostgreSQL driver. The binary wheel avoids needing libpq headers at build time.
+psycopg[binary]==3.2.3

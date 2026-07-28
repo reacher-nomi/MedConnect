@@ -1,0 +1,49 @@
+# Django + Gunicorn
+FROM python:3.12-slim AS base
+
+# PYTHONUNBUFFERED: logs reach docker logs immediately instead of sitting in a buffer.
+# PYTHONDONTWRITEBYTECODE: no .pyc clutter in the image layer.
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PIP_NO_CACHE_DIR=1
+
+WORKDIR /app
+
+# System deps. psycopg[binary] ships its own libpq, so we only need runtime bits
+# for Pillow (JPEG/PNG handling for profile pictures and uploads).
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        libjpeg62-turbo \
+        zlib1g \
+        curl \
+    && rm -rf /var/lib/apt/lists/*
+
+# Copy requirements first so pip layer caches unless dependencies change.
+# requirements-prod.txt includes requirements.txt via `-r`, so both are needed.
+COPY requirements.txt requirements-prod.txt ./
+RUN pip install --no-cache-dir -r requirements-prod.txt
+
+COPY MEDCONNECT/ ./MEDCONNECT/
+COPY medconnect_app/ ./medconnect_app/
+COPY manage.py .
+COPY docker/entrypoint.sh /entrypoint.sh
+RUN chmod +x /entrypoint.sh
+
+# Run as a non-root user. If the container is ever compromised, the attacker
+# does not get root inside it.
+RUN useradd --create-home --uid 10001 appuser \
+    && mkdir -p /app/staticfiles /app/media \
+    && chown -R appuser:appuser /app
+USER appuser
+
+EXPOSE 8000
+
+ENTRYPOINT ["/entrypoint.sh"]
+
+# 3 workers is a reasonable default for a small VPS (roughly 2*cores+1 on 1 core).
+# --timeout 60 gives file uploads room; the default 30s can cut off large records.
+CMD ["gunicorn", "MEDCONNECT.wsgi:application", \
+     "--bind", "0.0.0.0:8000", \
+     "--workers", "3", \
+     "--timeout", "60", \
+     "--access-logfile", "-", \
+     "--error-logfile", "-"]

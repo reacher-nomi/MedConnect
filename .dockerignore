@@ -1,0 +1,27 @@
+# Keep secrets and local state out of the build context and image layers.
+.env
+.env.*
+!.env.example
+!.env.prod.example
+db.sqlite3
+*.sqlite3
+media/
+staticfiles/
+
+node_modules/
+dist/
+.vite/
+
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+.git/
+.github/
+.vscode/
+.idea/
+.DS_Store
+
+*.md
+!README.md

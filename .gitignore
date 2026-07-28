@@ -1,0 +1,42 @@
+# ---- Secrets & data (NEVER commit these) ----
+.env
+.env.*
+!.env.example
+!.env.prod.example
+db.sqlite3
+db.sqlite3-journal
+*.sqlite3
+media/
+
+# ---- Python ----
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+venv/
+.venv/
+env/
+staticfiles/
+
+# ---- Node / Vite ----
+node_modules/
+dist/
+dist-ssr/
+*.local
+.vite/
+
+# ---- Editors / OS ----
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+*.swp
+
+# ---- Logs ----
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*

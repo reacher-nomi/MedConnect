@@ -1,0 +1,203 @@
+@import '@fontsource-variable/inter';
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/*
+ * MedConnect design tokens.
+ *
+ * Colour lives in CSS custom properties rather than in tailwind.config.js so
+ * that light and dark are ONE source of truth. Tailwind reads these via
+ * `rgb(var(--x) / <alpha-value>)`, which means `bg-accent-600`, `text-fg-muted`
+ * and friends work identically in both themes with no `dark:` prefix anywhere.
+ *
+ * That matters more than it sounds: the alternative is writing `dark:` on every
+ * coloured element, which is where dark-mode implementations rot — one missed
+ * prefix and a patient reads white-on-white where a blood pressure should be.
+ *
+ * Channels are stored space-separated ("13 148 136") so Tailwind can inject an
+ * alpha value.
+ */
+
+@layer base {
+  :root {
+    /* --- Accent: teal --------------------------------------------------
+     * Chosen over emerald. Teal keeps the calm, non-clinical warmth that
+     * makes a patient-facing product feel approachable, but sits closer to
+     * the blue end that healthcare software conventionally uses, so it reads
+     * as medical rather than wellness-app. One accent, everywhere.
+     */
+    --accent-50:  240 253 250;
+    --accent-100: 204 251 241;
+    --accent-200: 153 246 228;
+    --accent-300: 94 234 212;
+    --accent-400: 45 212 191;
+    --accent-500: 20 184 166;
+    --accent-600: 13 148 136;   /* primary actions */
+    --accent-700: 15 118 110;   /* hover */
+    --accent-800: 17 94 89;
+    --accent-900: 19 78 74;
+
+    /* --- Surfaces: 0 is furthest back, 3 is closest to the reader ------ */
+    --surface-0: 248 250 252;   /* page background */
+    --surface-1: 255 255 255;   /* cards */
+    --surface-2: 255 255 255;   /* dialogs, popovers */
+    --surface-3: 241 245 249;   /* insets, table stripes */
+
+    /* --- Foreground ---------------------------------------------------- */
+    --fg-default:  15 23 42;
+    --fg-muted:    71 85 105;
+    --fg-subtle:   100 116 139;   /* metadata, timestamps */
+    --fg-on-accent: 255 255 255;
+
+    --border-default: 226 232 240;
+    --border-strong:  203 213 225;
+
+    /* --- Semantic. Each has a tint (backgrounds) and a solid (text/fills).
+     * Sage green rather than a bright green, per the brief — it reads as
+     * "healthy/stable" rather than "success!" which is the right register
+     * for a clinical value in range.
+     */
+    --success-tint:  236 245 240;
+    --success-solid: 61 122 91;
+    --warning-tint:  254 247 231;
+    --warning-solid: 180 118 15;
+    --danger-tint:   254 242 242;
+    --danger-solid:  190 42 42;
+    --info-tint:     239 246 255;
+    --info-solid:    37 99 235;
+
+    /* Glass, navbar only. Solid fallback handled below. */
+    --glass-bg: 255 255 255;
+    --glass-alpha: 0.72;
+
+    color-scheme: light;
+  }
+
+  .dark {
+    /*
+     * Not simply inverted. Two deliberate departures:
+     *
+     * 1. Surfaces are near-black but never pure #000. Pure black against
+     *    white text maximises contrast to the point of causing halation —
+     *    text appears to bleed — which is worse for long reading, and worse
+     *    still for astigmatism, which about a third of people have.
+     *
+     * 2. The accent LIGHTENS in dark mode. A 600-weight teal that passes
+     *    contrast on white fails badly on near-black, so the ramp shifts.
+     */
+    --accent-50:  19 78 74;
+    --accent-100: 17 94 89;
+    --accent-200: 15 118 110;
+    --accent-300: 13 148 136;
+    --accent-400: 20 184 166;
+    --accent-500: 45 212 191;
+    --accent-600: 45 212 191;   /* primary actions */
+    --accent-700: 94 234 212;   /* hover — lighter, not darker */
+    --accent-800: 153 246 228;
+    --accent-900: 204 251 241;
+
+    --surface-0: 15 18 23;
+    --surface-1: 23 27 34;
+    --surface-2: 30 35 43;
+    --surface-3: 38 44 54;
+
+    --fg-default:  237 242 247;
+    --fg-muted:    160 174 192;
+    --fg-subtle:   124 139 158;
+    --fg-on-accent: 12 20 24;   /* dark text on a light accent */
+
+    --border-default: 45 52 64;
+    --border-strong:  64 74 89;
+
+    --success-tint:  22 40 32;
+    --success-solid: 126 190 155;
+    --warning-tint:  46 36 15;
+    --warning-solid: 232 179 74;
+    --danger-tint:   50 24 24;
+    --danger-solid:  248 129 129;
+    --info-tint:     22 34 56;
+    --info-solid:    125 174 255;
+
+    --glass-bg: 23 27 34;
+    --glass-alpha: 0.72;
+
+    color-scheme: dark;
+  }
+
+  html {
+    font-family: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+    /* Inter's tabular figures and disambiguated shapes. `ss01` gives the
+     * single-storey 'a'; `cv05` a straighter 'l' — both reduce misreading of
+     * dosages, which is a real medication-error source. */
+    font-feature-settings: 'cv05' 1, 'ss03' 1;
+  }
+
+  body {
+    @apply bg-surface-0 text-fg-default antialiased;
+    font-size: 1rem;
+    line-height: 1.6;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  /* Visible focus for keyboard users, invisible for mouse users. */
+  :focus-visible {
+    outline: 2px solid rgb(var(--accent-600));
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+  :focus:not(:focus-visible) { outline: none; }
+
+  /* Clinical numbers must align in a column so an outlier is scannable. */
+  .tabular { font-variant-numeric: tabular-nums; }
+}
+
+@layer utilities {
+  /*
+   * Glass — navigation bar only, per the brief. Never on cards, forms,
+   * tables or EHR records: a translucent surface makes contrast depend on
+   * whatever happens to scroll behind it, which is unacceptable over a
+   * clinical value.
+   */
+  .glass-chrome {
+    background-color: rgb(var(--glass-bg));
+    border-bottom: 1px solid rgb(var(--border-default));
+  }
+
+  @supports (backdrop-filter: blur(12px)) {
+    .glass-chrome {
+      background-color: rgb(var(--glass-bg) / var(--glass-alpha));
+      backdrop-filter: blur(14px) saturate(160%);
+      -webkit-backdrop-filter: blur(14px) saturate(160%);
+    }
+  }
+
+  /* Translucency is a migraine and vestibular trigger for some people. */
+  @media (prefers-reduced-transparency: reduce) {
+    .glass-chrome {
+      background-color: rgb(var(--glass-bg));
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
+    }
+  }
+
+  .sr-only-focusable:not(:focus):not(:focus-within) {
+    position: absolute;
+    width: 1px; height: 1px;
+    padding: 0; margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border-width: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

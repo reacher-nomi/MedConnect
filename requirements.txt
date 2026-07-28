@@ -1,0 +1,23 @@
+# MedConnect — base dependencies (local development + production)
+#
+#   python -m venv .venv
+#   .venv\Scripts\activate        (Windows)   |   source .venv/bin/activate  (macOS/Linux)
+#   pip install -r requirements.txt
+#
+# For production/Docker, install requirements-prod.txt instead — it includes
+# this file plus the server and PostgreSQL driver.
+
+Django==5.2.4
+django-cors-headers==4.6.0
+
+# Required by models.ImageField (Profile.profile_picture). Django raises
+# ImproperlyConfigured at migrate time without it.
+Pillow==11.0.0
+
+# Reads .env in development.
+python-dotenv==1.0.1
+
+# Referenced unconditionally in settings.MIDDLEWARE, so it must be present in
+# every environment. Pure Python, installs and imports fine on Windows; it just
+# doesn't do anything useful until DEBUG is off.
+whitenoise==6.8.2

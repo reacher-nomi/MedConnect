@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="MedConnect — connecting patients and researchers for clinical studies, health records and community support." />
+    <meta name="theme-color" content="#f8fafc" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0f1217" media="(prefers-color-scheme: dark)" />
+    <title>MedConnect</title>
+
+    <script>
+      // Runs BEFORE React mounts and before first paint.
+      //
+      // Without this, the page renders in light mode, React hydrates, the
+      // theme effect fires, and dark-mode users get a white flash. On an app
+      // someone opens at 3am because they can't sleep, that flash is not a
+      // cosmetic issue — it's genuinely unpleasant.
+      //
+      // Deliberately inline and dependency-free: any external script would
+      // load too late to prevent the flash.
+      (function () {
+        try {
+          var stored = localStorage.getItem('medconnect-theme');
+          var dark = stored === 'dark'
+            || (stored !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+          if (dark) document.documentElement.classList.add('dark');
+          document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
+        } catch (e) {
+          /* Private browsing can throw on localStorage. Light is a safe default. */
+        }
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
