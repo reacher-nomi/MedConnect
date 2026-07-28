@@ -15,6 +15,8 @@ from pathlib import Path
 
 from django.core.exceptions import ImproperlyConfigured
 
+from .env_validation import validate_environment
+
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -37,6 +39,10 @@ def env_list(name: str, default: str = '') -> list[str]:
 # In DEBUG we fall back to an ephemeral random key so a fresh clone runs without
 # setup. That key changes on every restart, which logs everyone out — intentional,
 # so the missing config is noticed immediately rather than silently shipped.
+ENV_ERRORS = validate_environment()
+if ENV_ERRORS:
+    raise ImproperlyConfigured('Environment validation failed: ' + '; '.join(ENV_ERRORS))
+
 SECRET_KEY = os.environ.get('DJANGO_SECRET_KEY')
 
 DEBUG = env_bool('DJANGO_DEBUG', True)
