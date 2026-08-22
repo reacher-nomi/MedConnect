@@ -2,15 +2,36 @@ name: Deploy
 
 on:
   workflow_dispatch:
-  push:
+  # Runs only after the CI workflow finishes on main/master, so a broken
+  # build/test run can never trigger a deploy. `push` alone would race CI.
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
     branches: [main, master]
 
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     steps:
+      # There is no production server yet, so DEPLOY_HOST/USER/SSH_KEY are
+      # unset. Without this check, appleboy/ssh-action fails outright on
+      # every single push ("Error: missing server host") — a permanent red X
+      # that trains everyone to ignore CI failures. Once a server exists, add
+      # the four secrets/vars below in Settings > Secrets and variables >
+      # Actions and this starts deploying automatically with no other change.
+      - name: Check deploy target is configured
+        id: target
+        run: |
+          if [ -z "${{ secrets.DEPLOY_HOST }}" ] || [ -z "${{ vars.DEPLOY_PATH }}" ]; then
+            echo "No production server configured yet (DEPLOY_HOST/DEPLOY_PATH unset) — skipping deploy."
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Deploy over SSH
+        if: steps.target.outputs.configured == 'true'
         uses: appleboy/ssh-action@v1.0.0
         with:
           host: ${{ secrets.DEPLOY_HOST }}
@@ -18,8 +39,11 @@ jobs:
           key: ${{ secrets.DEPLOY_SSH_KEY }}
           script: |
             set -e
-            cd /path/to/your/app
+            cd ${{ vars.DEPLOY_PATH }}
             git pull origin main
-            cp .env.prod.example .env.prod || true
+            # Only seed .env.prod from the template on the very first deploy.
+            # A bare `cp` here would clobber live secrets with CHANGE-ME
+            # placeholders on every subsequent push.
+            test -f .env.prod || cp .env.prod.example .env.prod
             docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
             docker compose -f docker-compose.prod.yml --env-file .env.prod ps
