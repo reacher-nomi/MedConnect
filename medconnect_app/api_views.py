@@ -1,4 +1,5 @@
-from django.http import JsonResponse
+from django.http import JsonResponse, FileResponse, HttpResponse, Http404
+from django.shortcuts import get_object_or_404
 # csrf_exempt removed: CSRF protection is now enforced on every endpoint.
 # The SPA sends X-CSRFToken (see src/lib/apiClient.ts); settings.py sets
 # CSRF_COOKIE_HTTPONLY = False so JS can read the cookie.
@@ -10,12 +11,26 @@ from django.db import models, transaction
 from django.db.models import Count, Q
 from functools import wraps
 import json
+import logging
 import re
 from django.conf import settings
 from django.utils import timezone
 from .audit import record_access
 from datetime import datetime, timedelta
 from .models import Profile, PatientProfile, ResearcherProfile, Appointment, Community, CommunityMembership, CommunityPost, PostAttachment, PostLike, PostComment, ResearchStudy, StudyParticipation, MedicalRecord, VitalSigns, Medication, Immunization, Allergy, ContactRequest
+
+logger = logging.getLogger(__name__)
+
+
+def _safe_error_message(exc: Exception) -> str:
+    """Log the real exception server-side; only echo details to the client in DEBUG.
+
+    Must be called from inside the `except` block that caught `exc` so
+    logger.exception() can still see the active traceback via sys.exc_info().
+    """
+    logger.exception('Unhandled exception in API view')
+    return str(exc) if settings.DEBUG else 'An unexpected error occurred.'
+
 
 def require_auth(view_func):
     """Custom decorator to check authentication"""
@@ -66,6 +81,105 @@ LOGIN_LOCKOUT_SECONDS = 300  # 5 minutes
 # document, not an image.
 MAX_AVATAR_BYTES = 8 * 1024 * 1024
 ALLOWED_AVATAR_FORMATS = {'JPEG', 'PNG', 'WEBP'}
+
+
+# --- Clinical document uploads -------------------------------------------------
+# Medical records and study documents are real-world files (PDF/DOC/images),
+# not just photos, so they can't be validated with Image.verify() like avatars.
+# Instead: cap size, and check the extension against the file's actual magic
+# bytes. Without this, a client could upload `report.pdf` that is really an
+# `.html` file; since these get served straight out of /media/ by nginx with
+# no auth (see docker/nginx.conf), a browser could later render that as HTML
+# from the app's own origin — stored XSS.
+MAX_DOCUMENT_BYTES = 10 * 1024 * 1024
+
+DOCUMENT_SIGNATURES = {
+    'pdf': (b'%PDF-',),
+    'png': (b'\x89PNG\r\n\x1a\n',),
+    'jpg': (b'\xff\xd8\xff',),
+    'jpeg': (b'\xff\xd8\xff',),
+    'doc': (b'\xd0\xcf\x11\xe0',),   # legacy OLE compound file
+    'docx': (b'PK\x03\x04',),        # zip container
+}
+
+
+def _stream_media_file(path):
+    """Return the actual file bytes for an already-authorized `path`."""
+    if settings.DEBUG:
+        full_path = settings.MEDIA_ROOT / path
+        if not full_path.is_file():
+            raise Http404()
+        return FileResponse(open(full_path, 'rb'))
+
+    # Production: nginx has an `internal`-only location serving MEDIA_ROOT
+    # that a client can never hit directly (see docker/nginx.conf). Setting
+    # this header hands the actual byte-streaming back to nginx instead of
+    # proxying the whole file through this Python process.
+    response = HttpResponse()
+    response['X-Accel-Redirect'] = '/protected-media/' + path
+    del response['Content-Type']  # let nginx pick it from the file extension
+    return response
+
+
+@require_auth
+@require_http_methods(["GET"])
+def api_serve_media(request, path):
+    """Gate every uploaded file behind an ownership check before serving it.
+
+    Previously nginx proxied /media/ straight through with no auth at all —
+    any URL holder (leaked link, referrer, browser history) could read
+    another patient's medical record. Every request now lands here first;
+    nginx only ever hands back bytes for a path this view has approved (see
+    _stream_media_file and docker/nginx.conf).
+    """
+    # Defence in depth: reject traversal before it ever reaches nginx's
+    # X-Accel-Redirect, even though every branch below also requires an exact
+    # match against a real FileField value already stored in the database.
+    if path.startswith('/') or '..' in path.split('/'):
+        raise Http404()
+
+    try:
+        profile = request.user.profile
+    except Exception:
+        return JsonResponse({'success': False, 'message': 'User profile not found'}, status=400)
+
+    if path.startswith('medical_records/'):
+        record = get_object_or_404(MedicalRecord, file=path)
+        if record.patient_id != profile.id:
+            raise Http404()
+    elif path.startswith('study_documents/'):
+        from .models import StudyDocument
+        document = get_object_or_404(StudyDocument, file=path)
+        if document.study.created_by_id != profile.id:
+            raise Http404()
+    elif path.startswith('community_attachments/'):
+        attachment = get_object_or_404(PostAttachment, file=path)
+        if not attachment.post.community.can_view_posts(profile):
+            raise Http404()
+    elif path.startswith('profile_pictures/'):
+        pass  # avatars carry no sensitive data; any signed-in user may view them
+    else:
+        raise Http404()
+
+    return _stream_media_file(path)
+
+
+def _validate_document_upload(upload):
+    """Return an error message if `upload` isn't an allow-listed document type, else None."""
+    if upload.size > MAX_DOCUMENT_BYTES:
+        return f'Files must be under {MAX_DOCUMENT_BYTES // (1024 * 1024)} MB.'
+
+    ext = upload.name.rsplit('.', 1)[-1].lower() if '.' in upload.name else ''
+    signatures = DOCUMENT_SIGNATURES.get(ext)
+    if not signatures:
+        return 'Allowed file types: PDF, JPEG, PNG, DOC, DOCX.'
+
+    header = upload.read(8)
+    upload.seek(0)
+    if not any(header.startswith(sig) for sig in signatures):
+        return 'File content does not match its extension.'
+
+    return None
 
 
 def _login_cache_key(request, identifier):
@@ -265,7 +379,7 @@ def api_update_appointment(request, appointment_id):
     except Exception as e:
         return JsonResponse({
             'success': False,
-            'message': str(e)
+            'message': _safe_error_message(e)
         }, status=500)
 
 @require_auth
@@ -300,7 +414,7 @@ def api_delete_appointment(request, appointment_id):
     except Exception as e:
         return JsonResponse({
             'success': False,
-            'message': str(e)
+            'message': _safe_error_message(e)
         }, status=500) 
 
 @require_auth
@@ -365,7 +479,7 @@ def api_join_community(request, community_id):
     except Exception as e:
         return JsonResponse({
             'success': False,
-            'message': str(e)
+            'message': _safe_error_message(e)
         }, status=500)
 
 @require_auth
@@ -403,7 +517,7 @@ def api_leave_community(request, community_id):
     except Exception as e:
         return JsonResponse({
             'success': False,
-            'message': str(e)
+            'message': _safe_error_message(e)
         }, status=500)
 
 @require_auth
@@ -448,7 +562,7 @@ def api_user_communities(request):
     except Exception as e:
         return JsonResponse({
             'success': False,
-            'message': str(e)
+            'message': _safe_error_message(e)
         }, status=500)
 
 @require_auth
@@ -536,7 +650,7 @@ def api_community_posts(request, community_id):
     except Exception as e:
         return JsonResponse({
             'success': False,
-            'message': str(e)
+            'message': _safe_error_message(e)
         }, status=500)
 
 @require_auth
@@ -568,22 +682,28 @@ def api_create_post(request, community_id):
             except json.JSONDecodeError:
                 return JsonResponse({'success': False, 'message': 'Invalid JSON data'}, status=400)
             content = data.get('content', '')
-        
+
+        # Validate every attachment before creating anything, so one bad file
+        # can't be sneaked in alongside legitimate ones.
+        attachments = request.FILES.getlist('attachments') if request.FILES else []
+        for file in attachments:
+            error = _validate_document_upload(file)
+            if error:
+                return JsonResponse({'success': False, 'message': error}, status=400)
+
         post = CommunityPost.objects.create(
             community=community,
             author=user_profile,
             content=content
         )
-        
-        # Handle file attachments if provided (FormData path)
-        if request.FILES:
-            for file in request.FILES.getlist('attachments'):
-                PostAttachment.objects.create(
-                    post=post,
-                    file=file,
-                    filename=file.name,
-                    file_type=getattr(file, 'content_type', '')
-                )
+
+        for file in attachments:
+            PostAttachment.objects.create(
+                post=post,
+                file=file,
+                filename=file.name,
+                file_type=getattr(file, 'content_type', '')
+            )
         
         return JsonResponse({
             'success': True,
@@ -611,7 +731,7 @@ def api_create_post(request, community_id):
     except Exception as e:
         return JsonResponse({
             'success': False,
-            'message': str(e)
+            'message': _safe_error_message(e)
         }, status=500)
 
 @require_auth
@@ -658,7 +778,7 @@ def api_update_post(request, post_id):
     except Exception as e:
         return JsonResponse({
             'success': False,
-            'message': str(e)
+            'message': _safe_error_message(e)
         }, status=500)
 
 @require_auth
@@ -687,7 +807,7 @@ def api_delete_post(request, post_id):
     except Exception as e:
         return JsonResponse({
             'success': False,
-            'message': str(e)
+            'message': _safe_error_message(e)
         }, status=500)
 
 @require_auth
@@ -728,7 +848,7 @@ def api_like_post(request, post_id):
     except Exception as e:
         return JsonResponse({
             'success': False,
-            'message': str(e)
+            'message': _safe_error_message(e)
         }, status=500)
 
 @require_auth
@@ -765,7 +885,7 @@ def api_unlike_post(request, post_id):
     except Exception as e:
         return JsonResponse({
             'success': False,
-            'message': str(e)
+            'message': _safe_error_message(e)
         }, status=500)
 
 @require_auth
@@ -806,7 +926,7 @@ def api_add_comment(request, post_id):
     except Exception as e:
         return JsonResponse({
             'success': False,
-            'message': str(e)
+            'message': _safe_error_message(e)
         }, status=500)
 
 @require_auth
@@ -879,7 +999,7 @@ def api_create_study(request):
     except Exception as e:
         return JsonResponse({
             'success': False,
-            'message': str(e)
+            'message': _safe_error_message(e)
         }, status=500)
 
 @require_auth
@@ -923,7 +1043,7 @@ def api_apply_study(request, study_id):
     except Exception as e:
         return JsonResponse({
             'success': False,
-            'message': str(e)
+            'message': _safe_error_message(e)
         }, status=500)
 
 @require_auth
@@ -961,7 +1081,7 @@ def api_study_applicants(request, study_id):
     except ResearchStudy.DoesNotExist:
         return JsonResponse({'success': False, 'message': 'Study not found'}, status=404)
     except Exception as e:
-        return JsonResponse({'success': False, 'message': str(e)}, status=500)
+        return JsonResponse({'success': False, 'message': _safe_error_message(e)}, status=500)
 
 @require_auth
 @require_http_methods(["POST"])
@@ -1015,7 +1135,7 @@ def api_update_applicant_status(request, participation_id):
     except json.JSONDecodeError:
         return JsonResponse({'success': False, 'message': 'Invalid JSON data'}, status=400)
     except Exception as e:
-        return JsonResponse({'success': False, 'message': str(e)}, status=500)
+        return JsonResponse({'success': False, 'message': _safe_error_message(e)}, status=500)
 
 @require_auth
 @require_http_methods(["GET", "POST"])
@@ -1048,6 +1168,9 @@ def api_study_documents(request, study_id):
         doc_type = request.POST.get('doc_type', 'other')
         if not uploaded:
             return JsonResponse({'success': False, 'message': 'No file provided'}, status=400)
+        error = _validate_document_upload(uploaded)
+        if error:
+            return JsonResponse({'success': False, 'message': error}, status=400)
         from .models import StudyDocument
         doc = StudyDocument.objects.create(
             study=study,
@@ -1066,7 +1189,7 @@ def api_study_documents(request, study_id):
     except ResearchStudy.DoesNotExist:
         return JsonResponse({'success': False, 'message': 'Study not found'}, status=404)
     except Exception as e:
-        return JsonResponse({'success': False, 'message': str(e)}, status=500)
+        return JsonResponse({'success': False, 'message': _safe_error_message(e)}, status=500)
 
 @require_auth
 @require_http_methods(["DELETE"])
@@ -1083,7 +1206,7 @@ def api_delete_study_document(request, document_id):
     except StudyDocument.DoesNotExist:
         return JsonResponse({'success': False, 'message': 'Document not found'}, status=404)
     except Exception as e:
-        return JsonResponse({'success': False, 'message': str(e)}, status=500)
+        return JsonResponse({'success': False, 'message': _safe_error_message(e)}, status=500)
 
 @require_auth
 @require_http_methods(["GET"])
@@ -1114,7 +1237,7 @@ def api_study_appointments(request, study_id):
     except ResearchStudy.DoesNotExist:
         return JsonResponse({'success': False, 'message': 'Study not found'}, status=404)
     except Exception as e:
-        return JsonResponse({'success': False, 'message': str(e)}, status=500)
+        return JsonResponse({'success': False, 'message': _safe_error_message(e)}, status=500)
 
 @require_auth
 @require_http_methods(["POST"])
@@ -1157,7 +1280,7 @@ def api_create_study_appointment(request, study_id):
     except ResearchStudy.DoesNotExist:
         return JsonResponse({'success': False, 'message': 'Study not found'}, status=404)
     except Exception as e:
-        return JsonResponse({'success': False, 'message': str(e)}, status=500)
+        return JsonResponse({'success': False, 'message': _safe_error_message(e)}, status=500)
 
 @require_auth
 @require_http_methods(["GET"])
@@ -1223,7 +1346,7 @@ def api_user_studies(request):
     except Exception as e:
         return JsonResponse({
             'success': False,
-            'message': str(e)
+            'message': _safe_error_message(e)
         }, status=500) 
 
 @require_auth
@@ -1347,7 +1470,7 @@ def api_profile(request):
     except Exception as e:
         return JsonResponse({
             'success': False,
-            'message': str(e)
+            'message': _safe_error_message(e)
         }, status=500)
 
 @require_auth
@@ -1435,7 +1558,7 @@ def api_update_profile(request):
     except Exception as e:
         return JsonResponse({
             'success': False,
-            'message': str(e)
+            'message': _safe_error_message(e)
         }, status=500)
 
 @require_auth
@@ -1561,7 +1684,7 @@ def api_medical_records(request):
     except Exception as e:
         return JsonResponse({
             'success': False,
-            'message': str(e)
+            'message': _safe_error_message(e)
         }, status=500)
 
 @require_auth
@@ -1602,6 +1725,14 @@ def api_create_medical_record(request):
         else:
             record_date = timezone.now().date()
 
+        # Validate before creating anything — a rejected upload should not
+        # leave a fileless record behind.
+        uploaded_file = request.FILES.get('file') if request.FILES else None
+        if uploaded_file:
+            error = _validate_document_upload(uploaded_file)
+            if error:
+                return JsonResponse({'success': False, 'message': error}, status=400)
+
         record = MedicalRecord.objects.create(
             patient=profile,
             record_type=record_type,
@@ -1612,8 +1743,6 @@ def api_create_medical_record(request):
             notes=notes
         )
 
-        # Handle file upload if provided
-        uploaded_file = request.FILES.get('file') if request.FILES else None
         if uploaded_file:
             record.file = uploaded_file
             record.save()
@@ -1639,7 +1768,7 @@ def api_create_medical_record(request):
     except Exception as e:
         return JsonResponse({
             'success': False,
-            'message': str(e)
+            'message': _safe_error_message(e)
         }, status=500)
 
 @require_auth
@@ -1678,7 +1807,7 @@ def api_delete_medical_record(request, record_id):
     except Exception as e:
         return JsonResponse({
             'success': False,
-            'message': str(e)
+            'message': _safe_error_message(e)
         }, status=500)
 
 @require_auth
@@ -1721,7 +1850,7 @@ def api_vital_signs(request):
     except Exception as e:
         return JsonResponse({
             'success': False,
-            'message': str(e)
+            'message': _safe_error_message(e)
         }, status=500)
 
 @require_auth
@@ -1771,7 +1900,7 @@ def api_create_vital_signs(request):
     except Exception as e:
         return JsonResponse({
             'success': False,
-            'message': str(e)
+            'message': _safe_error_message(e)
         }, status=500)
 
 @require_auth
@@ -1812,7 +1941,7 @@ def api_medications(request):
     except Exception as e:
         return JsonResponse({
             'success': False,
-            'message': str(e)
+            'message': _safe_error_message(e)
         }, status=500)
 
 @require_auth
@@ -1864,7 +1993,7 @@ def api_create_medication(request):
     except Exception as e:
         return JsonResponse({
             'success': False,
-            'message': str(e)
+            'message': _safe_error_message(e)
         }, status=500)
 
 @require_auth
@@ -1918,7 +2047,7 @@ def api_create_immunization(request):
     except ValueError as e:
         return JsonResponse({'success': False, 'message': f'Invalid date format: {e}'}, status=400)
     except Exception as e:
-        return JsonResponse({'success': False, 'message': str(e)}, status=500)
+        return JsonResponse({'success': False, 'message': _safe_error_message(e)}, status=500)
 
 
 @require_auth
@@ -1971,7 +2100,7 @@ def api_create_allergy(request):
     except ValueError as e:
         return JsonResponse({'success': False, 'message': f'Invalid date format: {e}'}, status=400)
     except Exception as e:
-        return JsonResponse({'success': False, 'message': str(e)}, status=500)
+        return JsonResponse({'success': False, 'message': _safe_error_message(e)}, status=500)
 
 
 @require_auth
@@ -2009,7 +2138,7 @@ def api_immunizations(request):
     except Exception as e:
         return JsonResponse({
             'success': False,
-            'message': str(e)
+            'message': _safe_error_message(e)
         }, status=500)
 
 @require_auth
@@ -2046,7 +2175,7 @@ def api_allergies(request):
     except Exception as e:
         return JsonResponse({
             'success': False,
-            'message': str(e)
+            'message': _safe_error_message(e)
         }, status=500) 
 
 @require_auth
@@ -2108,7 +2237,7 @@ def api_create_community(request):
     except Exception as e:
         return JsonResponse({
             'success': False,
-            'message': str(e)
+            'message': _safe_error_message(e)
         }, status=500) 
 
 @require_auth
@@ -2156,7 +2285,7 @@ def api_appointments(request):
     except Exception as e:
         return JsonResponse({
             'success': False,
-            'message': str(e)
+            'message': _safe_error_message(e)
         }, status=500)
 
 @require_auth
@@ -2233,7 +2362,7 @@ def api_create_appointment(request):
     except Exception as e:
         return JsonResponse({
             'success': False,
-            'message': str(e)
+            'message': _safe_error_message(e)
         }, status=500)
 
 @require_http_methods(["GET"])
@@ -2273,7 +2402,7 @@ def api_communities(request):
     except Exception as e:
         return JsonResponse({
             'success': False,
-            'message': str(e)
+            'message': _safe_error_message(e)
         }, status=500)
 
 @require_http_methods(["GET"])
@@ -2308,7 +2437,7 @@ def api_community_detail(request, community_id):
     except Exception as e:
         return JsonResponse({
             'success': False,
-            'message': str(e)
+            'message': _safe_error_message(e)
         }, status=500)
 
 @require_http_methods(["GET"])
@@ -2404,7 +2533,7 @@ def api_studies(request):
     except Exception as e:
         return JsonResponse({
             'success': False,
-            'message': str(e)
+            'message': _safe_error_message(e)
         }, status=500)
 
 @require_auth
@@ -2509,7 +2638,7 @@ def api_study_detail(request, study_id):
     except Exception as e:
         return JsonResponse({
             'success': False,
-            'message': str(e)
+            'message': _safe_error_message(e)
         }, status=500)
 
 @require_auth
@@ -2614,7 +2743,7 @@ def api_search_patients(request):
     except Exception as e:
         return JsonResponse({
             'success': False,
-            'message': str(e)
+            'message': _safe_error_message(e)
         }, status=500)
 
 @require_auth
@@ -2825,7 +2954,7 @@ def api_login(request):
     except Exception as e:
         return JsonResponse({
             'success': False,
-            'message': str(e)
+            'message': _safe_error_message(e)
         }, status=500)
 
 @require_http_methods(["POST"])
@@ -2915,7 +3044,7 @@ def api_register_patient(request):
     except Exception as e:
         return JsonResponse({
             'success': False,
-            'message': str(e)
+            'message': _safe_error_message(e)
         }, status=500)
 
 @require_http_methods(["POST"])
@@ -3003,7 +3132,7 @@ def api_register_researcher(request):
     except Exception as e:
         return JsonResponse({
             'success': False,
-            'message': str(e)
+            'message': _safe_error_message(e)
         }, status=500)
 
 @require_http_methods(["POST"])
@@ -3049,7 +3178,7 @@ def api_user_info(request):
     except Exception as e:
         return JsonResponse({
             'success': False,
-            'message': str(e)
+            'message': _safe_error_message(e)
         }, status=500) 
 
 @require_auth
@@ -3110,7 +3239,7 @@ def api_send_contact_request(request, patient_id):
     except Exception as e:
         return JsonResponse({
             'success': False,
-            'message': str(e)
+            'message': _safe_error_message(e)
         }, status=500)
 
 @require_auth
@@ -3165,7 +3294,7 @@ def api_contact_requests(request):
     except Exception as e:
         return JsonResponse({
             'success': False,
-            'message': str(e)
+            'message': _safe_error_message(e)
         }, status=500)
 
 @require_auth
@@ -3224,5 +3353,5 @@ def api_respond_contact_request(request, request_id):
     except Exception as e:
         return JsonResponse({
             'success': False,
-            'message': str(e)
+            'message': _safe_error_message(e)
         }, status=500) 
