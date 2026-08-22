@@ -451,12 +451,8 @@ const SearchPage: React.FC = () => {
                         'Recently active'
                       )}
                     </span>
-                    <button 
+                    <button
                       className="bg-success-solid text-fg-on-accent px-4 py-2 rounded-control hover:bg-success-solid transition-colors"
-                      onClick={() => {
-                        // Could add researcher contact functionality here
-                        console.log('Contact researcher:', item.name);
-                      }}
                     >
                       View Profile
                     </button>

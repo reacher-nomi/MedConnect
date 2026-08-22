@@ -23,6 +23,10 @@ export default defineConfig({
   },
   build: {
     outDir: 'dist',
-    sourcemap: true,
+    // Disabled: nginx serves dist/ verbatim, so a sourcemap here means anyone
+    // can download it and reconstruct the original TS/JSX source. Re-enable
+    // only once maps are uploaded privately to an error tracker instead of
+    // being shipped alongside the bundle.
+    sourcemap: false,
   },
 });
