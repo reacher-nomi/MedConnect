@@ -4,15 +4,13 @@ Stack: **nginx** (serves the React SPA, reverse-proxies the API) → **gunicorn/
 
 ---
 
-## Before you deploy — three blockers
+## Before you deploy — remaining blocker
 
-**1. Your public repo history still contains real patient data.**
-Three real email addresses and their password hashes are in `db.sqlite3`, committed in the git history. Deleting the file does not remove it — git keeps every version. Make the repo private now, and either rewrite history or delete and recreate the repository. This is the only item with a legal clock on it.
+**GDPR paperwork.** The code side is done (consent record, audit log, export, deletion). The non-code side is not: lawful basis, privacy notice, a data processing agreement with your hosting provider, and a breach procedure. Health data is Art. 9 "special category" — the strictest tier. Talk to DIT's data protection officer before going live. I'm not a lawyer.
 
-**2. Uploaded files are served without authentication.**
-`/media/` is proxied straight through. Anyone with the URL can read a medical-record PDF. Filenames are hard to guess, but that is obscurity, not access control. Before real patients upload anything, route `/media/` through a Django view that checks ownership, or move to object storage with signed expiring URLs. See the note in `docker/nginx.conf`.
-
-**3. GDPR paperwork.** The code side is done (consent record, audit log, export, deletion). The non-code side is not: lawful basis, privacy notice, a data processing agreement with your hosting provider, and a breach procedure. Health data is Art. 9 "special category" — the strictest tier. Talk to DIT's data protection officer before going live. I'm not a lawyer.
+Resolved:
+- ~~Repo history contained real patient data~~ — isolated to the vestigial `master` branch (a single disconnected "Initial Commit", never an ancestor of `main`). Remove it with `git push origin --delete master`. If the repo was ever public before that, treat any accounts in that dump as compromised and force a password reset regardless of the branch deletion.
+- ~~`/media/` served without authentication~~ — every request now routes through `api_serve_media`, which checks ownership before nginx serves the bytes via `X-Accel-Redirect`. See `docker/nginx.conf` and `medconnect_app/api_views.py`.
 
 ---
 
@@ -151,7 +149,7 @@ nginx  ── /            → React SPA (static, hashed assets)
        ── /api/        → gunicorn → Django
        ── /admin/      → gunicorn → Django
        ── /static/     → WhiteNoise (admin CSS/JS)
-       ── /media/      → Django  ⚠️ currently unauthenticated
+       ── /media/      → Django  (ownership-checked, see api_serve_media)
                               │
                               ▼
                          PostgreSQL 16
@@ -163,7 +161,6 @@ Single origin means session cookies are first-party and CSRF works with no CORS 
 
 ## Known gaps
 
-- `/media/` is unauthenticated (see above) — the most important one
 - Notifications poll every 60s rather than using WebSockets
 - Patient search returns clinical detail to any authenticated researcher; the design doc proposes de-identified candidates gated behind an accepted contact request
 - No rate limiting on login — consider `django-axes` before launch

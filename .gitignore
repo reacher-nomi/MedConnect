@@ -25,6 +25,7 @@ dist/
 dist-ssr/
 *.local
 .vite/
+*.tsbuildinfo
 
 # ---- Editors / OS ----
 .vscode/*

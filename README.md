@@ -23,6 +23,16 @@ python manage.py migrate
 python manage.py runserver      # :8000
 ```
 
+Generate a real secret key for `.env`:
+
+```bash
+python -c "from django.core.management.utils import get_random_secret_key as k; print(k())"
+```
+
+In `DEBUG=true` the app falls back to a random key if `DJANGO_SECRET_KEY` is missing,
+so it starts without setup — but that key changes on every restart, which logs
+everyone out. With `DJANGO_DEBUG=false` a missing key is a hard error.
+
 **Frontend:**
 
 ```bash
@@ -34,9 +44,12 @@ Open **http://localhost:5173**, not port 8000.
 
 ```bash
 npm run typecheck               # tsc, no emit
+npm run lint                    # eslint
 npm run build                   # typecheck + production bundle
 python manage.py test medconnect_app
 ```
+
+**Do not commit `.env`** — only `.env.example` / `.env.prod.example` belong in git.
 
 > **Tailwind is pinned to v3.** `src/index.css` uses the v3 `@tailwind` directives. Upgrading to v4 without rewriting that file to `@import "tailwindcss";` produces a silently unstyled app.
 
@@ -88,14 +101,17 @@ Only `api.ts` may call `apiClient`; only hooks may call `api.ts`; components onl
 
 ## Security status
 
-Fixed: unauthenticated patient-data search, a debug endpoint leaking all emails, hardcoded `SECRET_KEY`, `DEBUG=True`, CSRF disabled on all endpoints, plaintext passwords in logs, client-side username generation, a logout that didn't end the session.
+Fixed: unauthenticated patient-data search, a debug endpoint leaking all emails, hardcoded `SECRET_KEY`, `DEBUG=True`, CSRF disabled on all endpoints, plaintext passwords in logs, client-side username generation, a logout that didn't end the session, unauthenticated `/media/` file access, unrestricted upload file types, raw exception text leaking to API clients.
 
 Outstanding — see [DEPLOYMENT.md](DEPLOYMENT.md#known-gaps):
 
-- `/media/` uploads are served without authentication
 - No login rate limiting
 - Patient search returns clinical detail rather than de-identified candidates
 
 ## Disclaimer
 
 A student project, not a certified medical system. If deployed with real patient data it falls under GDPR Art. 9 (special category data) and requires appropriate legal, security and compliance controls.
+
+## License
+
+[MIT](LICENSE)
