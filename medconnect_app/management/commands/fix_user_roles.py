@@ -1,7 +1,7 @@
 from django.contrib.auth.models import User
 from django.core.management.base import BaseCommand
 
-from medconnect_app.models import PatientProfile, Profile, ResearcherProfile
+from medconnect_app.models import Profile
 
 
 class Command(BaseCommand):

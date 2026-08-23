@@ -487,7 +487,7 @@ def api_join_community(request, community_id):
                 "success": True,
                 "status": status,
                 "message": (
-                    f"Request sent. A moderator will review it."
+                    "Request sent. A moderator will review it."
                     if status == "pending"
                     else f"Successfully joined {community.name}"
                 ),
@@ -1011,9 +1011,7 @@ def api_apply_study(request, study_id):
                 {"success": False, "message": "Already applied to this study"}, status=400
             )
 
-        participation = StudyParticipation.objects.create(
-            patient=profile, study=study, status="applied"
-        )
+        StudyParticipation.objects.create(patient=profile, study=study, status="applied")
 
         return JsonResponse({"success": True, "message": "Application submitted successfully"})
 
