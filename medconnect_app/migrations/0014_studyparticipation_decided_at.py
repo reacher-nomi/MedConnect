@@ -6,13 +6,13 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('medconnect_app', '0013_repair_creator_memberships'),
+        ("medconnect_app", "0013_repair_creator_memberships"),
     ]
 
     operations = [
         migrations.AddField(
-            model_name='studyparticipation',
-            name='decided_at',
+            model_name="studyparticipation",
+            name="decided_at",
             field=models.DateTimeField(blank=True, null=True),
         ),
     ]

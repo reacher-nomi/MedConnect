@@ -17,6 +17,7 @@ Design notes
 * Reset attempts are throttled per email + IP, because an unthrottled endpoint
   that sends mail is also a way to spam someone's inbox.
 """
+
 import json
 import time
 
@@ -30,7 +31,7 @@ from django.utils.encoding import force_bytes, force_str
 from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
 from django.views.decorators.http import require_http_methods
 
-from .api_views import require_auth, validate_credentials, normalize_email
+from .api_views import normalize_email, require_auth, validate_credentials
 from .audit import record_access
 
 User = get_user_model()
@@ -41,9 +42,9 @@ RESET_WINDOW_SECONDS = 900  # 15 minutes
 
 
 def _throttle_key(email, request):
-    forwarded = request.META.get('HTTP_X_FORWARDED_FOR', '')
-    ip = forwarded.split(',')[0].strip() if forwarded else request.META.get('REMOTE_ADDR', '')
-    return f'pwreset:{email}:{ip}'
+    forwarded = request.META.get("HTTP_X_FORWARDED_FOR", "")
+    ip = forwarded.split(",")[0].strip() if forwarded else request.META.get("REMOTE_ADDR", "")
+    return f"pwreset:{email}:{ip}"
 
 
 @require_http_methods(["POST"])
@@ -52,13 +53,15 @@ def api_password_reset_request(request):
     try:
         data = json.loads(request.body)
     except json.JSONDecodeError:
-        return JsonResponse({'success': False, 'message': 'Invalid JSON data'}, status=400)
+        return JsonResponse({"success": False, "message": "Invalid JSON data"}, status=400)
 
-    email = normalize_email(data.get('email'))
-    generic = JsonResponse({
-        'success': True,
-        'message': 'If that email is registered, a reset link is on its way.',
-    })
+    email = normalize_email(data.get("email"))
+    generic = JsonResponse(
+        {
+            "success": True,
+            "message": "If that email is registered, a reset link is on its way.",
+        }
+    )
 
     if not email:
         return generic
@@ -70,34 +73,33 @@ def api_password_reset_request(request):
         return generic
     cache.set(key, (count + 1, time.time()), RESET_WINDOW_SECONDS)
 
-    user = User.objects.filter(email__iexact=email, is_active=True).order_by('id').first()
+    user = User.objects.filter(email__iexact=email, is_active=True).order_by("id").first()
     if not user:
         return generic
 
     uid = urlsafe_base64_encode(force_bytes(user.pk))
     token = token_generator.make_token(user)
-    base = getattr(settings, 'FRONTEND_BASE_URL', 'http://localhost:5173').rstrip('/')
-    link = f'{base}/reset-password?uid={uid}&token={token}'
+    base = getattr(settings, "FRONTEND_BASE_URL", "http://localhost:5173").rstrip("/")
+    link = f"{base}/reset-password?uid={uid}&token={token}"
 
     send_mail(
-        subject='Reset your MedConnect password',
+        subject="Reset your MedConnect password",
         message=(
-            f'Hello {user.first_name or user.username},\n\n'
-            f'Use the link below to choose a new password. It expires in '
-            f'{settings.PASSWORD_RESET_TIMEOUT // 3600} hours and can only be used once.\n\n'
-            f'{link}\n\n'
+            f"Hello {user.first_name or user.username},\n\n"
+            f"Use the link below to choose a new password. It expires in "
+            f"{settings.PASSWORD_RESET_TIMEOUT // 3600} hours and can only be used once.\n\n"
+            f"{link}\n\n"
             f"If you didn't ask to reset your password, you can ignore this email — "
-            f'your current password still works.\n'
+            f"your current password still works.\n"
         ),
-        from_email=getattr(settings, 'DEFAULT_FROM_EMAIL', 'noreply@medconnect.local'),
+        from_email=getattr(settings, "DEFAULT_FROM_EMAIL", "noreply@medconnect.local"),
         recipient_list=[user.email],
         # Never 500 on a mail-server problem: it would turn "email is down"
         # into "the site is broken", and would also leak that the account exists.
         fail_silently=True,
     )
 
-    record_access(request, action='password_reset_request', resource='account',
-                  resource_id=user.pk)
+    record_access(request, action="password_reset_request", resource="account", resource_id=user.pk)
     return generic
 
 
@@ -107,16 +109,19 @@ def api_password_reset_confirm(request):
     try:
         data = json.loads(request.body)
     except json.JSONDecodeError:
-        return JsonResponse({'success': False, 'message': 'Invalid JSON data'}, status=400)
+        return JsonResponse({"success": False, "message": "Invalid JSON data"}, status=400)
 
-    uidb64 = data.get('uid') or ''
-    token = data.get('token') or ''
-    new_password = data.get('password') or ''
+    uidb64 = data.get("uid") or ""
+    token = data.get("token") or ""
+    new_password = data.get("password") or ""
 
-    invalid = JsonResponse({
-        'success': False,
-        'message': 'This reset link is invalid or has expired. Request a new one.',
-    }, status=400)
+    invalid = JsonResponse(
+        {
+            "success": False,
+            "message": "This reset link is invalid or has expired. Request a new one.",
+        },
+        status=400,
+    )
 
     try:
         uid = force_str(urlsafe_base64_decode(uidb64))
@@ -129,21 +134,22 @@ def api_password_reset_confirm(request):
 
     # Run the same password rules as registration, and pass `user` so a password
     # that echoes their own name or email is rejected.
-    error = validate_credentials(user.email or 'placeholder@example.com', new_password, user=user)
+    error = validate_credentials(user.email or "placeholder@example.com", new_password, user=user)
     if error:
-        return JsonResponse({'success': False, 'message': error}, status=400)
+        return JsonResponse({"success": False, "message": error}, status=400)
 
     user.set_password(new_password)
     user.save()
 
-    record_access(request, action='password_reset_confirm', resource='account',
-                  resource_id=user.pk)
+    record_access(request, action="password_reset_confirm", resource="account", resource_id=user.pk)
 
     # Changing the hash invalidates the token for any further use.
-    return JsonResponse({
-        'success': True,
-        'message': 'Your password has been updated. You can sign in now.',
-    })
+    return JsonResponse(
+        {
+            "success": True,
+            "message": "Your password has been updated. You can sign in now.",
+        }
+    )
 
 
 @require_auth
@@ -153,26 +159,29 @@ def api_change_password(request):
     try:
         data = json.loads(request.body)
     except json.JSONDecodeError:
-        return JsonResponse({'success': False, 'message': 'Invalid JSON data'}, status=400)
+        return JsonResponse({"success": False, "message": "Invalid JSON data"}, status=400)
 
-    current = data.get('current_password') or ''
-    new_password = data.get('new_password') or ''
+    current = data.get("current_password") or ""
+    new_password = data.get("new_password") or ""
 
     if not request.user.check_password(current):
         return JsonResponse(
-            {'success': False, 'message': 'Your current password is incorrect'}, status=403)
+            {"success": False, "message": "Your current password is incorrect"}, status=403
+        )
 
-    error = validate_credentials(request.user.email or 'placeholder@example.com',
-                                 new_password, user=request.user)
+    error = validate_credentials(
+        request.user.email or "placeholder@example.com", new_password, user=request.user
+    )
     if error:
-        return JsonResponse({'success': False, 'message': error}, status=400)
+        return JsonResponse({"success": False, "message": error}, status=400)
 
     request.user.set_password(new_password)
     request.user.save()
     # Without this, changing your password logs you out of your own session.
     update_session_auth_hash(request, request.user)
 
-    record_access(request, action='password_change', resource='account',
-                  resource_id=request.user.pk)
+    record_access(
+        request, action="password_change", resource="account", resource_id=request.user.pk
+    )
 
-    return JsonResponse({'success': True, 'message': 'Password updated'})
+    return JsonResponse({"success": True, "message": "Password updated"})

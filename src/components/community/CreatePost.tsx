@@ -7,10 +7,10 @@ interface CreatePostProps {
   disabled?: boolean;
 }
 
-const CreatePost: React.FC<CreatePostProps> = ({ 
-  onSubmit, 
+const CreatePost: React.FC<CreatePostProps> = ({
+  onSubmit,
   placeholder = "Share your experience, ask a question, or offer support...",
-  disabled = false 
+  disabled = false
 }) => {
   const [content, setContent] = useState('');
   const [attachments, setAttachments] = useState<File[]>([]);
@@ -114,7 +114,7 @@ const CreatePost: React.FC<CreatePostProps> = ({
               accept="image/*,.pdf,.doc,.docx,.txt"
             />
           </div>
-          
+
           <button
             type="submit"
             disabled={!content.trim() || isSubmitting || disabled}
@@ -138,4 +138,4 @@ const CreatePost: React.FC<CreatePostProps> = ({
   );
 };
 
-export default CreatePost; 
+export default CreatePost;

@@ -152,7 +152,7 @@ const AppointmentModal: React.FC<AppointmentModalProps> = ({
               <User className="h-5 w-5 text-accent-600 mr-2" />
               Doctor Information
             </h3>
-            
+
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <label className="block text-sm font-medium text-fg-muted mb-2">
@@ -168,7 +168,7 @@ const AppointmentModal: React.FC<AppointmentModalProps> = ({
                   required
                 />
               </div>
-              
+
               <div>
                 <label className="block text-sm font-medium text-fg-muted mb-2">
                   Specialization
@@ -191,7 +191,7 @@ const AppointmentModal: React.FC<AppointmentModalProps> = ({
               <Clock className="h-5 w-5 text-accent-600 mr-2" />
               Appointment Details
             </h3>
-            
+
             <div>
               <label className="block text-sm font-medium text-fg-muted mb-2">
                 Date & Time *
@@ -205,7 +205,7 @@ const AppointmentModal: React.FC<AppointmentModalProps> = ({
                 required
               />
             </div>
-            
+
             <div>
               <label className="block text-sm font-medium text-fg-muted mb-2">
                 Address *
@@ -228,7 +228,7 @@ const AppointmentModal: React.FC<AppointmentModalProps> = ({
               <FileText className="h-5 w-5 text-accent-600 mr-2" />
               Appointment Information
             </h3>
-            
+
             <div>
               <label className="block text-sm font-medium text-fg-muted mb-2">
                 Reason for Appointment *
@@ -243,7 +243,7 @@ const AppointmentModal: React.FC<AppointmentModalProps> = ({
                 required
               />
             </div>
-            
+
             <div>
               <label className="block text-sm font-medium text-fg-muted mb-2">
                 Additional Notes
@@ -272,7 +272,7 @@ const AppointmentModal: React.FC<AppointmentModalProps> = ({
                 <span>Delete</span>
               </button>
             )}
-            
+
             <button
               type="button"
               onClick={onClose}
@@ -281,7 +281,7 @@ const AppointmentModal: React.FC<AppointmentModalProps> = ({
             >
               Cancel
             </button>
-            
+
             <button
               type="submit"
               disabled={loading}
@@ -318,4 +318,4 @@ const AppointmentModal: React.FC<AppointmentModalProps> = ({
   );
 };
 
-export default AppointmentModal; 
+export default AppointmentModal;

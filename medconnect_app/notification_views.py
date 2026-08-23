@@ -8,6 +8,7 @@ generate "someone is waiting on you" and only one of them was visible.
 This aggregates every source into one normalised feed. Adding a fourth source
 later means adding a block here, not teaching the bell about another endpoint.
 """
+
 from django.http import JsonResponse
 from django.views.decorators.http import require_http_methods
 
@@ -28,160 +29,183 @@ def api_notifications(request):
     that merely happened. The bell badge counts only actionable items — a
     badge that includes read-only updates trains people to ignore it.
     """
-    profile = getattr(request.user, 'profile', None)
+    profile = getattr(request.user, "profile", None)
     if profile is None:
-        return JsonResponse({'success': False, 'message': 'Profile not found'}, status=400)
+        return JsonResponse({"success": False, "message": "Profile not found"}, status=400)
 
     items = []
 
     # --- 1. Contact requests -------------------------------------------------
-    if profile.role == 'patient':
-        for r in (ContactRequest.objects
-                  .filter(patient=profile, status='pending')
-                  .select_related('researcher__user')):
+    if profile.role == "patient":
+        for r in ContactRequest.objects.filter(patient=profile, status="pending").select_related(
+            "researcher__user"
+        ):
             name = r.researcher.user.get_full_name() or r.researcher.user.username
-            items.append({
-                'id': f'contact-{r.id}',
-                'kind': 'contact_request',
-                'title': f'{name} wants to contact you',
-                'body': r.message or 'A researcher would like to discuss a study with you.',
-                'actionUrl': '/dashboard#requests',
-                'createdAt': _iso(r.created_at),
-                'actionable': True,
-            })
+            items.append(
+                {
+                    "id": f"contact-{r.id}",
+                    "kind": "contact_request",
+                    "title": f"{name} wants to contact you",
+                    "body": r.message or "A researcher would like to discuss a study with you.",
+                    "actionUrl": "/dashboard#requests",
+                    "createdAt": _iso(r.created_at),
+                    "actionable": True,
+                }
+            )
     else:
         # Researchers see the outcome of requests they sent.
-        for r in (ContactRequest.objects
-                  .filter(researcher=profile)
-                  .exclude(status='pending')
-                  .select_related('patient__user')
-                  .order_by('-updated_at')[:10]):
+        for r in (
+            ContactRequest.objects.filter(researcher=profile)
+            .exclude(status="pending")
+            .select_related("patient__user")
+            .order_by("-updated_at")[:10]
+        ):
             name = r.patient.user.get_full_name() or r.patient.user.username
-            items.append({
-                'id': f'contact-{r.id}',
-                'kind': 'contact_response',
-                'title': f'{name} {r.status} your contact request',
-                'body': ('You can now view their profile.' if r.status == 'accepted'
-                         else 'They chose not to share their profile.'),
-                'actionUrl': '/search/patients',
-                'createdAt': _iso(r.updated_at),
-                'actionable': False,
-            })
+            items.append(
+                {
+                    "id": f"contact-{r.id}",
+                    "kind": "contact_response",
+                    "title": f"{name} {r.status} your contact request",
+                    "body": (
+                        "You can now view their profile."
+                        if r.status == "accepted"
+                        else "They chose not to share their profile."
+                    ),
+                    "actionUrl": "/search/patients",
+                    "createdAt": _iso(r.updated_at),
+                    "actionable": False,
+                }
+            )
 
     # --- 2. Community join requests, for moderators --------------------------
     # The gap that started this: these existed but were invisible.
     moderated_ids = set(
-        CommunityMembership.objects
-        .filter(member=profile, status='active', is_moderator=True)
-        .values_list('community_id', flat=True)
+        CommunityMembership.objects.filter(
+            member=profile, status="active", is_moderator=True
+        ).values_list("community_id", flat=True)
     )
-    moderated_ids.update(
-        profile.created_communities.values_list('id', flat=True)
-    )
+    moderated_ids.update(profile.created_communities.values_list("id", flat=True))
 
     if moderated_ids:
-        for m in (CommunityMembership.objects
-                  .filter(community_id__in=moderated_ids, status='pending')
-                  .select_related('community', 'member__user')
-                  .order_by('joined_at')):
+        for m in (
+            CommunityMembership.objects.filter(community_id__in=moderated_ids, status="pending")
+            .select_related("community", "member__user")
+            .order_by("joined_at")
+        ):
             name = m.member.user.get_full_name() or m.member.user.username
-            items.append({
-                'id': f'join-{m.id}',
-                'kind': 'join_request',
-                'title': f'{name} asked to join {m.community.name}',
-                'body': m.join_message or 'No message provided.',
-                'actionUrl': f'/community/{m.community_id}',
-                'createdAt': _iso(m.joined_at),
-                'actionable': True,
-            })
+            items.append(
+                {
+                    "id": f"join-{m.id}",
+                    "kind": "join_request",
+                    "title": f"{name} asked to join {m.community.name}",
+                    "body": m.join_message or "No message provided.",
+                    "actionUrl": f"/community/{m.community_id}",
+                    "createdAt": _iso(m.joined_at),
+                    "actionable": True,
+                }
+            )
 
     # --- 3. Your own membership decisions ------------------------------------
-    for m in (CommunityMembership.objects
-              .filter(member=profile, status='active', decided_at__isnull=False)
-              .select_related('community')
-              .order_by('-decided_at')[:5]):
-        items.append({
-            'id': f'approved-{m.id}',
-            'kind': 'join_approved',
-            'title': f'You were approved to join {m.community.name}',
-            'body': 'You can now read and post in this group.',
-            'actionUrl': f'/community/{m.community_id}',
-            'createdAt': _iso(m.decided_at),
-            'actionable': False,
-        })
+    for m in (
+        CommunityMembership.objects.filter(
+            member=profile, status="active", decided_at__isnull=False
+        )
+        .select_related("community")
+        .order_by("-decided_at")[:5]
+    ):
+        items.append(
+            {
+                "id": f"approved-{m.id}",
+                "kind": "join_approved",
+                "title": f"You were approved to join {m.community.name}",
+                "body": "You can now read and post in this group.",
+                "actionUrl": f"/community/{m.community_id}",
+                "createdAt": _iso(m.decided_at),
+                "actionable": False,
+            }
+        )
 
     # --- 3b. Decisions on YOUR study applications ----------------------------
     # The other half of the loop. A patient who applies to a trial and hears
     # nothing has no way to know whether they are still being considered —
     # which for someone weighing treatment options is the whole point of
     # applying.
-    if profile.role == 'patient':
+    if profile.role == "patient":
         DECISION_COPY = {
-            'screening': (
-                'Your application is being screened',
-                'The research team is checking whether the study suits you. '
-                'They may contact you for more information.',
+            "screening": (
+                "Your application is being screened",
+                "The research team is checking whether the study suits you. "
+                "They may contact you for more information.",
                 False,
             ),
-            'enrolled': (
-                'You have been enrolled',
-                'Look out for your first study visit on your dashboard.',
+            "enrolled": (
+                "You have been enrolled",
+                "Look out for your first study visit on your dashboard.",
                 False,
             ),
-            'rejected': (
-                'Your application was not successful',
-                'This study was not a match. Other studies may still suit you.',
+            "rejected": (
+                "Your application was not successful",
+                "This study was not a match. Other studies may still suit you.",
                 False,
             ),
-            'withdrawn': (
-                'You were withdrawn from this study',
-                'Contact the research team if this is unexpected.',
+            "withdrawn": (
+                "You were withdrawn from this study",
+                "Contact the research team if this is unexpected.",
                 False,
             ),
         }
 
-        for p in (StudyParticipation.objects
-                  .filter(patient=profile, decided_at__isnull=False,
-                          status__in=DECISION_COPY.keys())
-                  .select_related('study')
-                  .order_by('-decided_at')[:10]):
+        for p in (
+            StudyParticipation.objects.filter(
+                patient=profile, decided_at__isnull=False, status__in=DECISION_COPY.keys()
+            )
+            .select_related("study")
+            .order_by("-decided_at")[:10]
+        ):
             title, body, actionable = DECISION_COPY[p.status]
-            items.append({
-                'id': f'decision-{p.id}',
-                'kind': 'study_decision',
-                'title': f'{title} — {p.study.title}',
-                'body': body,
-                'actionUrl': '/dashboard',
-                'createdAt': _iso(p.decided_at),
-                'actionable': actionable,
-            })
+            items.append(
+                {
+                    "id": f"decision-{p.id}",
+                    "kind": "study_decision",
+                    "title": f"{title} — {p.study.title}",
+                    "body": body,
+                    "actionUrl": "/dashboard",
+                    "createdAt": _iso(p.decided_at),
+                    "actionable": actionable,
+                }
+            )
 
     # --- 4. Study applicants, for researchers --------------------------------
-    if profile.role == 'researcher':
-        for p in (StudyParticipation.objects
-                  .filter(study__created_by=profile, status='applied')
-                  .select_related('study', 'patient__user')
-                  .order_by('applied_date')[:15]):
+    if profile.role == "researcher":
+        for p in (
+            StudyParticipation.objects.filter(study__created_by=profile, status="applied")
+            .select_related("study", "patient__user")
+            .order_by("applied_date")[:15]
+        ):
             name = p.patient.user.get_full_name() or p.patient.user.username
-            items.append({
-                'id': f'applicant-{p.id}',
-                'kind': 'study_applicant',
-                'title': f'{name} applied to {p.study.title}',
-                'body': 'Review the application and decide whether to screen them.',
-                'actionUrl': '/dashboard#applicants',
-                'createdAt': _iso(p.applied_date),
-                'actionable': True,
-            })
+            items.append(
+                {
+                    "id": f"applicant-{p.id}",
+                    "kind": "study_applicant",
+                    "title": f"{name} applied to {p.study.title}",
+                    "body": "Review the application and decide whether to screen them.",
+                    "actionUrl": "/dashboard#applicants",
+                    "createdAt": _iso(p.applied_date),
+                    "actionable": True,
+                }
+            )
 
     # Actionable first, then newest. Something needing a decision outranks a
     # notice about something that already happened, regardless of age.
-    items.sort(key=lambda i: (i['actionable'] is False, -_sort_key(i['createdAt'])))
+    items.sort(key=lambda i: (i["actionable"] is False, -_sort_key(i["createdAt"])))
 
-    return JsonResponse({
-        'success': True,
-        'notifications': items[:50],
-        'actionableCount': sum(1 for i in items if i['actionable']),
-    })
+    return JsonResponse(
+        {
+            "success": True,
+            "notifications": items[:50],
+            "actionableCount": sum(1 for i in items if i["actionable"]),
+        }
+    )
 
 
 def _sort_key(iso_string):
@@ -189,6 +213,7 @@ def _sort_key(iso_string):
     if not iso_string:
         return 0
     from datetime import datetime
+
     try:
         return datetime.fromisoformat(iso_string).timestamp()
     except ValueError:

@@ -14,16 +14,18 @@ Including another URLconf
     1. Import the include() function: from django.urls import include, path
     2. Add a URL to urlpatterns:  path('blog/', include('blog.urls'))
 """
+
 from django.contrib import admin
-from django.urls import path, include
+from django.urls import include, path
+
 from medconnect_app.api_views import api_serve_media
 
 urlpatterns = [
-    path('admin/', admin.site.urls),
+    path("admin/", admin.site.urls),
     # Every uploaded file goes through this view so ownership can be checked
     # before any bytes are served — see api_serve_media. This applies in both
     # development and production so the access-control path is always
     # exercised, not just assumed to work once nginx is in front of it.
-    path('media/<path:path>', api_serve_media, name='serve-media'),
-    path('', include('medconnect_app.urls')),
+    path("media/<path:path>", api_serve_media, name="serve-media"),
+    path("", include("medconnect_app.urls")),
 ]

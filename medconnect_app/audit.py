@@ -18,9 +18,10 @@ Log READS of identifiable patient data by someone other than the patient, and
 all writes to clinical records. Do NOT log the data itself — an audit log full
 of medical details is just a second copy of the thing you are protecting.
 """
+
 import logging
 
-logger = logging.getLogger('medconnect.audit')
+logger = logging.getLogger("medconnect.audit")
 
 
 def record_access(request, *, action, resource, resource_id=None, subject_id=None, extra=None):
@@ -39,31 +40,36 @@ def record_access(request, *, action, resource, resource_id=None, subject_id=Non
     """
     from .models import AccessLog  # local import avoids an app-loading cycle
 
-    actor = getattr(request, 'user', None)
+    actor = getattr(request, "user", None)
     actor_id = actor.id if actor is not None and actor.is_authenticated else None
 
     # X-Forwarded-For is set by nginx; take the first hop (the real client).
-    forwarded = request.META.get('HTTP_X_FORWARDED_FOR', '')
-    ip = forwarded.split(',')[0].strip() if forwarded else request.META.get('REMOTE_ADDR')
+    forwarded = request.META.get("HTTP_X_FORWARDED_FOR", "")
+    ip = forwarded.split(",")[0].strip() if forwarded else request.META.get("REMOTE_ADDR")
 
     try:
         AccessLog.objects.create(
             actor_id=actor_id,
             action=action,
             resource=resource,
-            resource_id=str(resource_id) if resource_id is not None else '',
+            resource_id=str(resource_id) if resource_id is not None else "",
             subject_id=subject_id,
             ip_address=ip or None,
-            user_agent=(request.META.get('HTTP_USER_AGENT') or '')[:400],
+            user_agent=(request.META.get("HTTP_USER_AGENT") or "")[:400],
             context=extra or {},
         )
     except Exception:
         # An audit write must never break the request the user is making, but
         # it must be visible when it fails — a silently broken audit trail is
         # worse than none, because you would wrongly trust it.
-        logger.exception('AUDIT WRITE FAILED action=%s resource=%s', action, resource)
+        logger.exception("AUDIT WRITE FAILED action=%s resource=%s", action, resource)
 
     logger.info(
-        'actor=%s action=%s resource=%s id=%s subject=%s ip=%s',
-        actor_id, action, resource, resource_id, subject_id, ip,
+        "actor=%s action=%s resource=%s id=%s subject=%s ip=%s",
+        actor_id,
+        action,
+        resource,
+        resource_id,
+        subject_id,
+        ip,
     )

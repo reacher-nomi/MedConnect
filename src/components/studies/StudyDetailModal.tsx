@@ -37,7 +37,7 @@ const StudyDetailModal: React.FC<StudyDetailModalProps> = ({
   const handleApply = async () => {
     setApplying(true);
     setApplyError('');
-    
+
     try {
       await onApply(study.id);
       toast.success('Application sent', 'The research team will be in touch.');
@@ -253,4 +253,4 @@ const StudyDetailModal: React.FC<StudyDetailModalProps> = ({
   );
 };
 
-export default StudyDetailModal; 
+export default StudyDetailModal;

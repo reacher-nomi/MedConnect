@@ -9,7 +9,7 @@ const LandingPage: React.FC = () => {
       <div className="relative bg-gradient-to-br from-accent-600 via-green-600 to-teal-700 text-fg-on-accent overflow-hidden">
         {/* Background Pattern */}
         <div className="absolute inset-0 bg-[url('data:image/svg+xml,%3Csvg%20width%3D%2260%22%20height%3D%2260%22%20viewBox%3D%220%200%2060%2060%22%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%3E%3Cg%20fill%3D%22none%22%20fill-rule%3D%22evenodd%22%3E%3Cg%20fill%3D%22%23ffffff%22%20fill-opacity%3D%220.05%22%3E%3Ccircle%20cx%3D%2230%22%20cy%3D%2230%22%20r%3D%222%22/%3E%3C/g%3E%3C/g%3E%3C/svg%3E')] opacity-20"></div>
-        
+
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-24 relative">
           <div className="text-center">
             <div className="inline-flex items-center justify-center w-16 h-16 bg-surface-1/10 backdrop-blur-sm rounded-2xl mb-8">
@@ -20,7 +20,7 @@ const LandingPage: React.FC = () => {
               <span className="block text-accent-200 mt-2">Life-Saving Research</span>
             </h1>
             <p className="text-xl md:text-2xl mb-8 text-accent-50 max-w-3xl mx-auto leading-relaxed">
-              MedConnect bridges the gap between cancer patients and groundbreaking clinical trials, 
+              MedConnect bridges the gap between cancer patients and groundbreaking clinical trials,
               creating opportunities for hope and healing through secure community connections.
             </p>
             <div className="flex flex-col sm:flex-row gap-4 justify-center items-center">
@@ -54,7 +54,7 @@ const LandingPage: React.FC = () => {
               Our platform makes it easy for patients and researchers to find each other safely and securely.
             </p>
           </div>
-          
+
           <div className="grid grid-cols-1 md:grid-cols-2 gap-12 items-center">
             <div className="space-y-8">
               <div className="flex items-start space-x-4">
@@ -64,12 +64,12 @@ const LandingPage: React.FC = () => {
                 <div>
                   <h3 className="text-xl font-semibold text-fg-default mb-2">For Patients</h3>
                   <p className="text-fg-muted">
-                    Create a secure profile, join disease-specific communities, and get matched with 
+                    Create a secure profile, join disease-specific communities, and get matched with
                     relevant clinical trials that could benefit your treatment journey.
                   </p>
                 </div>
               </div>
-              
+
               <div className="flex items-start space-x-4">
                 <div className="flex-shrink-0 w-12 h-12 bg-success-tint rounded-card flex items-center justify-center">
                   <Search className="h-6 w-6 text-success-solid" />
@@ -77,12 +77,12 @@ const LandingPage: React.FC = () => {
                 <div>
                   <h3 className="text-xl font-semibold text-fg-default mb-2">For Researchers</h3>
                   <p className="text-fg-muted">
-                    Find qualified participants for your studies, access anonymized medical data, 
+                    Find qualified participants for your studies, access anonymized medical data,
                     and accelerate your research with our advanced matching algorithms.
                   </p>
                 </div>
               </div>
-              
+
               <div className="flex items-start space-x-4">
                 <div className="flex-shrink-0 w-12 h-12 bg-accent-50 rounded-card flex items-center justify-center">
                   <Shield className="h-6 w-6 text-accent-600" />
@@ -90,13 +90,13 @@ const LandingPage: React.FC = () => {
                 <div>
                   <h3 className="text-xl font-semibold text-fg-default mb-2">Privacy First</h3>
                   <p className="text-fg-muted">
-                    Your medical data is encrypted and protected. You control who sees your information 
+                    Your medical data is encrypted and protected. You control who sees your information
                     and can withdraw consent at any time.
                   </p>
                 </div>
               </div>
             </div>
-            
+
             <div className="bg-surface-1 rounded-2xl shadow-overlay p-8 border border-accent-50">
               <div className="text-center mb-6">
                 <div className="w-20 h-20 bg-gradient-to-br from-accent-50 to-green-100 rounded-full flex items-center justify-center mx-auto mb-4">
@@ -164,11 +164,11 @@ const LandingPage: React.FC = () => {
                 </div>
               </div>
               <p className="text-fg-muted">
-                "MedConnect helped me find a clinical trial that wasn't available in my area. 
+                "MedConnect helped me find a clinical trial that wasn't available in my area.
                 The community support has been invaluable during my treatment journey."
               </p>
             </div>
-            
+
             <div className="bg-surface-1 rounded-card shadow-card p-6 border border-line">
               <div className="flex items-center mb-4">
                 <div className="w-12 h-12 bg-success-tint rounded-full flex items-center justify-center">
@@ -180,7 +180,7 @@ const LandingPage: React.FC = () => {
                 </div>
               </div>
               <p className="text-fg-muted">
-                "The quality of participants we've found through MedConnect has been exceptional. 
+                "The quality of participants we've found through MedConnect has been exceptional.
                 It's streamlined our recruitment process significantly."
               </p>
             </div>

@@ -91,7 +91,7 @@ const CommunityPost: React.FC<CommunityPostProps> = ({
 
   const handleEdit = async () => {
     if (!onUpdate || !editText.trim()) return;
-    
+
     setIsSubmitting(true);
     try {
       await onUpdate(post.id, editText);
@@ -185,8 +185,8 @@ const CommunityPost: React.FC<CommunityPostProps> = ({
             <h4 className="font-semibold text-fg-default flex items-center">
               {post.authorName}
               <span className={`ml-2 px-2 py-1 text-xs rounded-full ${
-                post.authorType === 'researcher' 
-                  ? 'bg-success-tint text-success-solid' 
+                post.authorType === 'researcher'
+                  ? 'bg-success-tint text-success-solid'
                   : 'bg-accent-50 text-accent-800'
               }`}>
                 {post.authorType === 'researcher' ? 'Researcher' : 'Patient'}
@@ -197,7 +197,7 @@ const CommunityPost: React.FC<CommunityPostProps> = ({
         </div>
         {(isOwnPost || canModerate) && (
           <div className="relative">
-            <button 
+            <button
               onClick={() => setShowMenu(!showMenu)}
               className="text-fg-subtle hover:text-fg-muted"
             >
@@ -294,7 +294,7 @@ const CommunityPost: React.FC<CommunityPostProps> = ({
         ) : (
           <p className="text-fg-muted whitespace-pre-wrap">{post.content}</p>
         )}
-        
+
         {/* Attachments */}
         {post.attachments && post.attachments.length > 0 && (
           <div className="mt-3 space-y-3">
@@ -374,15 +374,15 @@ const CommunityPost: React.FC<CommunityPostProps> = ({
         <button
           onClick={handleLike}
           className={`flex-1 flex items-center justify-center space-x-2 py-2 rounded-control transition-colors ${
-            isLiked 
-              ? 'text-danger-solid hover:bg-danger-tint' 
+            isLiked
+              ? 'text-danger-solid hover:bg-danger-tint'
               : 'text-fg-subtle hover:bg-surface-0'
           }`}
         >
           <Heart className={`h-4 w-4 ${isLiked ? 'fill-current' : ''}`} />
           <span>{isLiked ? 'Liked' : 'Like'}</span>
         </button>
-        
+
         <button
           onClick={() => setShowComments(!showComments)}
           className="flex-1 flex items-center justify-center space-x-2 py-2 rounded-control text-fg-subtle hover:bg-surface-0 transition-colors"
@@ -390,7 +390,7 @@ const CommunityPost: React.FC<CommunityPostProps> = ({
           <MessageCircle className="h-4 w-4" />
           <span>Comment</span>
         </button>
-        
+
         <button className="flex-1 flex items-center justify-center space-x-2 py-2 rounded-control text-fg-subtle hover:bg-surface-0 transition-colors">
           <Share className="h-4 w-4" />
           <span>Share</span>
@@ -440,8 +440,8 @@ const CommunityPost: React.FC<CommunityPostProps> = ({
                     <div className="flex items-center space-x-2 mb-1">
                       <span className="font-medium text-sm text-fg-default">{comment.authorName}</span>
                       <span className={`px-1 py-0.5 text-xs rounded ${
-                        comment.authorType === 'researcher' 
-                          ? 'bg-success-tint text-success-solid' 
+                        comment.authorType === 'researcher'
+                          ? 'bg-success-tint text-success-solid'
                           : 'bg-accent-50 text-accent-800'
                       }`}>
                         {comment.authorType === 'researcher' ? 'Researcher' : 'Patient'}

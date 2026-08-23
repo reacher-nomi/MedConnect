@@ -1,1 +1,1 @@
-default_app_config = 'medconnect_app.apps.MedconnectAppConfig'
+default_app_config = "medconnect_app.apps.MedconnectAppConfig"

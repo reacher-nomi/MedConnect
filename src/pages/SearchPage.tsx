@@ -55,7 +55,7 @@ const SearchPage: React.FC = () => {
 
   const filterResults = () => {
     let results: any[] = [];
-    
+
     if (!searchQuery.trim()) {
       switch (activeTab) {
         case 'trials':
@@ -74,21 +74,21 @@ const SearchPage: React.FC = () => {
       const query = searchQuery.toLowerCase();
       switch (activeTab) {
         case 'trials':
-          results = clinicalTrials.filter(trial => 
+          results = clinicalTrials.filter(trial =>
             trial.title.toLowerCase().includes(query) ||
             trial.description.toLowerCase().includes(query) ||
             (trial.location && trial.location.toLowerCase().includes(query))
           );
           break;
         case 'patients':
-          results = patientMatches.filter(patient => 
+          results = patientMatches.filter(patient =>
             (patient.condition && patient.condition.toLowerCase().includes(query)) ||
             (patient.location && patient.location.toLowerCase().includes(query)) ||
             (patient.gender && patient.gender.toLowerCase().includes(query))
           );
           break;
         case 'researchers':
-          results = researcherMatches.filter(researcher => 
+          results = researcherMatches.filter(researcher =>
             (researcher.name && researcher.name.toLowerCase().includes(query)) ||
             (researcher.specialization && researcher.specialization.toLowerCase().includes(query)) ||
             (researcher.institution && researcher.institution.toLowerCase().includes(query))
@@ -98,7 +98,7 @@ const SearchPage: React.FC = () => {
           results = [];
       }
     }
-    
+
     setFilteredResults(results);
   };
 
@@ -134,10 +134,10 @@ const SearchPage: React.FC = () => {
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
       <div className="mb-8">
         <h1 className="text-3xl font-bold text-fg-default mb-4">
-          {user?.userType === 'patient' ? 'Find Clinical Trials' : 
+          {user?.userType === 'patient' ? 'Find Clinical Trials' :
            activeTab === 'researchers' ? 'Find Researchers' : 'Find Patients'}
         </h1>
-        
+
         {/* Search Bar */}
         <div className="flex space-x-4">
           <div className="flex-1 relative">
@@ -151,7 +151,7 @@ const SearchPage: React.FC = () => {
               onKeyPress={(e) => e.key === 'Enter' && handleSearch()}
               className="block w-full pl-10 pr-3 py-2 border border-line-strong rounded-control leading-5 bg-surface-1 placeholder:text-fg-subtle focus:outline-none focus:placeholder-gray-400 focus:ring-1 focus:ring-accent-600 focus:border-accent-600"
               placeholder={`Search for ${
-                activeTab === 'patients' ? 'conditions, locations, or keywords' : 
+                activeTab === 'patients' ? 'conditions, locations, or keywords' :
                 activeTab === 'researchers' ? 'names, specializations, or institutions' :
                 'trial titles, descriptions, or locations'
               }...`}
@@ -294,7 +294,7 @@ const SearchPage: React.FC = () => {
       <div className="mb-4">
         <div className="flex justify-between items-center">
           <h2 className="text-lg font-medium text-fg-default">
-            {activeTab === 'patients' ? 'Patient Matches' : 
+            {activeTab === 'patients' ? 'Patient Matches' :
              activeTab === 'researchers' ? 'Researcher Matches' : 'Clinical Trials'}
           </h2>
           <span className="text-sm text-fg-subtle">
@@ -311,9 +311,9 @@ const SearchPage: React.FC = () => {
               {searchQuery.trim() ? 'No results found' : 'No data available'}
             </h3>
             <p className="mt-1 text-sm text-fg-subtle">
-              {searchQuery.trim() 
+              {searchQuery.trim()
                 ? 'Try adjusting your search terms or filters.'
-                : activeTab === 'patients' 
+                : activeTab === 'patients'
                   ? 'No patients available at the moment.'
                   : activeTab === 'researchers'
                     ? 'No researchers available at the moment.'
@@ -355,7 +355,7 @@ const SearchPage: React.FC = () => {
                   </div>
                   <div className="flex justify-between items-center">
                     <span className="text-sm text-fg-muted">Sponsored by {item.sponsor}</span>
-                    <button 
+                    <button
                       className="bg-accent-600 text-fg-on-accent px-4 py-2 rounded-control hover:bg-accent-700 transition-colors"
                       onClick={() => handleStudyClick(item)}
                     >
@@ -383,7 +383,7 @@ const SearchPage: React.FC = () => {
                         )}
                       </div>
                       <p className="text-fg-muted mt-2">
-                        {item.condition || 'Condition not specified'} 
+                        {item.condition || 'Condition not specified'}
                         {item.stage && item.stage !== 'Unknown' && ` - ${item.stage}`}
                       </p>
                     </div>
@@ -399,13 +399,13 @@ const SearchPage: React.FC = () => {
                         'Recently active'
                       )}
                     </span>
-                    <button 
+                    <button
                       className="bg-accent-600 text-fg-on-accent px-4 py-2 rounded-control hover:bg-accent-700 transition-colors"
                       onClick={() => {
-                        setSelectedPatient({ 
-                          id: item.patientId || item.id, 
-                          name: `Patient ${item.patientId || item.id}`, 
-                          condition: item.condition 
+                        setSelectedPatient({
+                          id: item.patientId || item.id,
+                          name: `Patient ${item.patientId || item.id}`,
+                          condition: item.condition
                         });
                         setShowContactRequest(true);
                       }}

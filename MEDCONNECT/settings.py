@@ -23,12 +23,12 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 
 def env_bool(name: str, default: bool = False) -> bool:
     """Read a boolean from the environment. Accepts 1/true/yes, case-insensitive."""
-    return os.environ.get(name, str(default)).strip().lower() in {'1', 'true', 'yes', 'on'}
+    return os.environ.get(name, str(default)).strip().lower() in {"1", "true", "yes", "on"}
 
 
-def env_list(name: str, default: str = '') -> list[str]:
+def env_list(name: str, default: str = "") -> list[str]:
     """Read a comma-separated list from the environment, dropping empty entries."""
-    return [item.strip() for item in os.environ.get(name, default).split(',') if item.strip()]
+    return [item.strip() for item in os.environ.get(name, default).split(",") if item.strip()]
 
 
 # --- Secrets -----------------------------------------------------------------
@@ -41,47 +41,48 @@ def env_list(name: str, default: str = '') -> list[str]:
 # so the missing config is noticed immediately rather than silently shipped.
 ENV_ERRORS = validate_environment()
 if ENV_ERRORS:
-    raise ImproperlyConfigured('Environment validation failed: ' + '; '.join(ENV_ERRORS))
+    raise ImproperlyConfigured("Environment validation failed: " + "; ".join(ENV_ERRORS))
 
-SECRET_KEY = os.environ.get('DJANGO_SECRET_KEY')
+SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY")
 
-DEBUG = env_bool('DJANGO_DEBUG', True)
+DEBUG = env_bool("DJANGO_DEBUG", True)
 
 if not SECRET_KEY:
     if DEBUG:
         from django.core.management.utils import get_random_secret_key
+
         SECRET_KEY = get_random_secret_key()
     else:
         raise RuntimeError(
-            'DJANGO_SECRET_KEY must be set when DEBUG is off. '
-            'Copy .env.example to .env and generate a key.'
+            "DJANGO_SECRET_KEY must be set when DEBUG is off. "
+            "Copy .env.example to .env and generate a key."
         )
 
-ALLOWED_HOSTS = env_list('DJANGO_ALLOWED_HOSTS', 'localhost,127.0.0.1')
+ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1")
 
 
 # Application definition
 
 INSTALLED_APPS = [
-    'django.contrib.admin',
-    'django.contrib.auth',
-    'django.contrib.contenttypes',
-    'django.contrib.sessions',
-    'django.contrib.messages',
-    'django.contrib.staticfiles',
-    'corsheaders',
-    'medconnect_app',  # Your new app
+    "django.contrib.admin",
+    "django.contrib.auth",
+    "django.contrib.contenttypes",
+    "django.contrib.sessions",
+    "django.contrib.messages",
+    "django.contrib.staticfiles",
+    "corsheaders",
+    "medconnect_app",  # Your new app
 ]
 
 MIDDLEWARE = [
-    'corsheaders.middleware.CorsMiddleware',
-    'django.middleware.security.SecurityMiddleware',
-    'django.contrib.sessions.middleware.SessionMiddleware',
-    'django.middleware.common.CommonMiddleware',
-    'django.middleware.csrf.CsrfViewMiddleware',
-    'django.contrib.auth.middleware.AuthenticationMiddleware',
-    'django.contrib.messages.middleware.MessageMiddleware',
-    'django.middleware.clickjacking.XFrameOptionsMiddleware',
+    "corsheaders.middleware.CorsMiddleware",
+    "django.middleware.security.SecurityMiddleware",
+    "django.contrib.sessions.middleware.SessionMiddleware",
+    "django.middleware.common.CommonMiddleware",
+    "django.middleware.csrf.CsrfViewMiddleware",
+    "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "django.contrib.messages.middleware.MessageMiddleware",
+    "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
 
 # WhiteNoise serves the Django admin's static files in production so nginx
@@ -95,30 +96,30 @@ try:
 except ImportError:
     if not DEBUG:
         raise ImproperlyConfigured(
-            'whitenoise is required when DEBUG is off (it serves admin static '
-            'files). Install it with: pip install -r requirements-prod.txt'
+            "whitenoise is required when DEBUG is off (it serves admin static "
+            "files). Install it with: pip install -r requirements-prod.txt"
         )
 else:
-    MIDDLEWARE.insert(2, 'whitenoise.middleware.WhiteNoiseMiddleware')
+    MIDDLEWARE.insert(2, "whitenoise.middleware.WhiteNoiseMiddleware")
 
-ROOT_URLCONF = 'MEDCONNECT.urls'
+ROOT_URLCONF = "MEDCONNECT.urls"
 
 TEMPLATES = [
     {
-        'BACKEND': 'django.template.backends.django.DjangoTemplates',
-        'DIRS': [],
-        'APP_DIRS': True,
-        'OPTIONS': {
-            'context_processors': [
-                'django.template.context_processors.request',
-                'django.contrib.auth.context_processors.auth',
-                'django.contrib.messages.context_processors.messages',
+        "BACKEND": "django.template.backends.django.DjangoTemplates",
+        "DIRS": [],
+        "APP_DIRS": True,
+        "OPTIONS": {
+            "context_processors": [
+                "django.template.context_processors.request",
+                "django.contrib.auth.context_processors.auth",
+                "django.contrib.messages.context_processors.messages",
             ],
         },
     },
 ]
 
-WSGI_APPLICATION = 'MEDCONNECT.wsgi.application'
+WSGI_APPLICATION = "MEDCONNECT.wsgi.application"
 
 
 # Database
@@ -133,24 +134,24 @@ WSGI_APPLICATION = 'MEDCONNECT.wsgi.application'
 # Postgres in production, SQLite for local development.
 # Set POSTGRES_DB (or DATABASE_URL-style vars) to switch. docker-compose.prod.yml
 # supplies these, so production picks Postgres up automatically.
-if os.environ.get('POSTGRES_DB'):
+if os.environ.get("POSTGRES_DB"):
     DATABASES = {
-        'default': {
-            'ENGINE': 'django.db.backends.postgresql',
-            'NAME': os.environ['POSTGRES_DB'],
-            'USER': os.environ.get('POSTGRES_USER', 'medconnect'),
-            'PASSWORD': os.environ.get('POSTGRES_PASSWORD', ''),
-            'HOST': os.environ.get('POSTGRES_HOST', 'db'),
-            'PORT': os.environ.get('POSTGRES_PORT', '5432'),
+        "default": {
+            "ENGINE": "django.db.backends.postgresql",
+            "NAME": os.environ["POSTGRES_DB"],
+            "USER": os.environ.get("POSTGRES_USER", "medconnect"),
+            "PASSWORD": os.environ.get("POSTGRES_PASSWORD", ""),
+            "HOST": os.environ.get("POSTGRES_HOST", "db"),
+            "PORT": os.environ.get("POSTGRES_PORT", "5432"),
             # Reuse connections for 60s instead of opening one per request.
-            'CONN_MAX_AGE': 60,
+            "CONN_MAX_AGE": 60,
         }
     }
 else:
     DATABASES = {
-        'default': {
-            'ENGINE': 'django.db.backends.sqlite3',
-            'NAME': BASE_DIR / 'db.sqlite3',
+        "default": {
+            "ENGINE": "django.db.backends.sqlite3",
+            "NAME": BASE_DIR / "db.sqlite3",
         }
     }
 
@@ -160,16 +161,16 @@ else:
 
 AUTH_PASSWORD_VALIDATORS = [
     {
-        'NAME': 'django.contrib.auth.password_validation.UserAttributeSimilarityValidator',
+        "NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator",
     },
     {
-        'NAME': 'django.contrib.auth.password_validation.MinimumLengthValidator',
+        "NAME": "django.contrib.auth.password_validation.MinimumLengthValidator",
     },
     {
-        'NAME': 'django.contrib.auth.password_validation.CommonPasswordValidator',
+        "NAME": "django.contrib.auth.password_validation.CommonPasswordValidator",
     },
     {
-        'NAME': 'django.contrib.auth.password_validation.NumericPasswordValidator',
+        "NAME": "django.contrib.auth.password_validation.NumericPasswordValidator",
     },
 ]
 
@@ -177,9 +178,9 @@ AUTH_PASSWORD_VALIDATORS = [
 # Internationalization
 # https://docs.djangoproject.com/en/5.2/topics/i18n/
 
-LANGUAGE_CODE = 'en-us'
+LANGUAGE_CODE = "en-us"
 
-TIME_ZONE = 'UTC'
+TIME_ZONE = "UTC"
 
 USE_I18N = True
 
@@ -189,16 +190,18 @@ USE_TZ = True
 # Static files (CSS, JavaScript, Images)
 # https://docs.djangoproject.com/en/5.2/howto/static-files/
 
-STATIC_URL = 'static/'
-STATIC_ROOT = BASE_DIR / 'staticfiles'  # target for `manage.py collectstatic`
+STATIC_URL = "static/"
+STATIC_ROOT = BASE_DIR / "staticfiles"  # target for `manage.py collectstatic`
 
 # Hashed, compressed filenames so the admin's CSS/JS can be cached forever.
 STORAGES = {
-    'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
-    'staticfiles': {
-        'BACKEND': 'whitenoise.storage.CompressedManifestStaticFilesStorage'
-        if not DEBUG
-        else 'django.contrib.staticfiles.storage.StaticFilesStorage',
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {
+        "BACKEND": (
+            "whitenoise.storage.CompressedManifestStaticFilesStorage"
+            if not DEBUG
+            else "django.contrib.staticfiles.storage.StaticFilesStorage"
+        ),
     },
 }
 
@@ -207,8 +210,8 @@ STORAGES = {
 # one origin, so CORS is not exercised at all in development. These entries
 # remain as a fallback for running Vite without the proxy.
 CORS_ALLOWED_ORIGINS = env_list(
-    'CORS_ALLOWED_ORIGINS',
-    'http://localhost:5173,http://127.0.0.1:5173',
+    "CORS_ALLOWED_ORIGINS",
+    "http://localhost:5173,http://127.0.0.1:5173",
 )
 
 CORS_ALLOW_CREDENTIALS = True
@@ -216,19 +219,19 @@ CORS_ALLOW_CREDENTIALS = True
 # Origins trusted for unsafe (POST/PUT/DELETE) requests. Django 4+ requires the
 # scheme. Without this, CSRF validation rejects cross-origin writes.
 CSRF_TRUSTED_ORIGINS = env_list(
-    'CSRF_TRUSTED_ORIGINS',
-    'http://localhost:5173,http://127.0.0.1:5173,http://localhost:8000,http://127.0.0.1:8000',
+    "CSRF_TRUSTED_ORIGINS",
+    "http://localhost:5173,http://127.0.0.1:5173,http://localhost:8000,http://127.0.0.1:8000",
 )
 
 # --- Cookies -----------------------------------------------------------------
 SESSION_COOKIE_SAMESITE = "Lax"
-SESSION_COOKIE_SECURE = env_bool('SESSION_COOKIE_SECURE', False)  # True once on HTTPS
-SESSION_COOKIE_HTTPONLY = True   # correct: JS must never read the session id
+SESSION_COOKIE_SECURE = env_bool("SESSION_COOKIE_SECURE", False)  # True once on HTTPS
+SESSION_COOKIE_HTTPONLY = True  # correct: JS must never read the session id
 SESSION_COOKIE_DOMAIN = None
 SESSION_COOKIE_PATH = "/"
 
 CSRF_COOKIE_SAMESITE = "Lax"
-CSRF_COOKIE_SECURE = env_bool('CSRF_COOKIE_SECURE', False)  # True once on HTTPS
+CSRF_COOKIE_SECURE = env_bool("CSRF_COOKIE_SECURE", False)  # True once on HTTPS
 # MUST be False: the SPA reads this cookie in JS to set the X-CSRFToken header.
 # Unlike the session cookie, the CSRF token is not a credential — it only has to
 # be unguessable by a third-party site, and same-origin policy already ensures
@@ -239,81 +242,81 @@ CSRF_COOKIE_PATH = "/"
 
 # Additional CORS headers
 CORS_ALLOW_HEADERS = [
-    'accept',
-    'accept-encoding',
-    'authorization',
-    'content-type',
-    'dnt',
-    'origin',
-    'user-agent',
-    'x-csrftoken',
-    'x-requested-with',
-    'cookie',  # Added cookie header
+    "accept",
+    "accept-encoding",
+    "authorization",
+    "content-type",
+    "dnt",
+    "origin",
+    "user-agent",
+    "x-csrftoken",
+    "x-requested-with",
+    "cookie",  # Added cookie header
 ]
 
 # CORS additional settings
 CORS_ALLOW_METHODS = [
-    'DELETE',
-    'GET',
-    'OPTIONS',
-    'PATCH',
-    'POST',
-    'PUT',
+    "DELETE",
+    "GET",
+    "OPTIONS",
+    "PATCH",
+    "POST",
+    "PUT",
 ]
 
 CORS_EXPOSE_HEADERS = [
-    'content-type',
-    'x-csrftoken',
-    'set-cookie',  # Added set-cookie header
+    "content-type",
+    "x-csrftoken",
+    "set-cookie",  # Added set-cookie header
 ]
 
 # Session configuration
-SESSION_ENGINE = 'django.contrib.sessions.backends.db'
+SESSION_ENGINE = "django.contrib.sessions.backends.db"
 SESSION_COOKIE_AGE = 86400  # 24 hours
 SESSION_SAVE_EVERY_REQUEST = True
 
 # Media files
-MEDIA_URL = '/media/'
-MEDIA_ROOT = BASE_DIR / 'media'
+MEDIA_URL = "/media/"
+MEDIA_ROOT = BASE_DIR / "media"
 
 # Default primary key field type
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field
 
-DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # Cap uploaded file size. Patients upload medical records and researchers upload
 # study documents, so this is the main untrusted-input path into the server.
-DATA_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024   # 10 MB
+DATA_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024  # 10 MB
 FILE_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024
 
 # Bump this whenever the privacy notice changes materially. Users whose
 # Profile.consent_version differs must be asked to consent again — that is what
 # makes the consent record meaningful rather than decorative.
-CURRENT_CONSENT_VERSION = os.environ.get('CONSENT_VERSION', '2026-07-01')
+CURRENT_CONSENT_VERSION = os.environ.get("CONSENT_VERSION", "2026-07-01")
 
 
 # --- Email (password reset) --------------------------------------------------
 # In development, mail is printed to the console — so you can copy the reset
 # link straight out of the runserver output without configuring SMTP.
 # In production, set EMAIL_HOST and friends, or reset emails silently vanish.
-if DEBUG and not os.environ.get('EMAIL_HOST'):
-    EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
+if DEBUG and not os.environ.get("EMAIL_HOST"):
+    EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
 else:
-    EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
-    EMAIL_HOST = os.environ.get('EMAIL_HOST', '')
-    EMAIL_PORT = int(os.environ.get('EMAIL_PORT', 587))
-    EMAIL_HOST_USER = os.environ.get('EMAIL_HOST_USER', '')
-    EMAIL_HOST_PASSWORD = os.environ.get('EMAIL_HOST_PASSWORD', '')
-    EMAIL_USE_TLS = env_bool('EMAIL_USE_TLS', True)
+    EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
+    EMAIL_HOST = os.environ.get("EMAIL_HOST", "")
+    EMAIL_PORT = int(os.environ.get("EMAIL_PORT", 587))
+    EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
+    EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
+    EMAIL_USE_TLS = env_bool("EMAIL_USE_TLS", True)
 
-DEFAULT_FROM_EMAIL = os.environ.get('DEFAULT_FROM_EMAIL', 'MedConnect <noreply@medconnect.local>')
+DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "MedConnect <noreply@medconnect.local>")
 
 # Reset links expire after 3 hours. Django's default is 3 days, which is a long
 # window for a link sitting in an inbox that grants account access.
-PASSWORD_RESET_TIMEOUT = int(os.environ.get('PASSWORD_RESET_TIMEOUT', 3 * 60 * 60))
+PASSWORD_RESET_TIMEOUT = int(os.environ.get("PASSWORD_RESET_TIMEOUT", 3 * 60 * 60))
 
 # Where the SPA lives, so emailed links point at the frontend rather than the API.
-FRONTEND_BASE_URL = os.environ.get('FRONTEND_BASE_URL', 'http://localhost:5173')
+FRONTEND_BASE_URL = os.environ.get("FRONTEND_BASE_URL", "http://localhost:5173")
 
 
 # --- Production hardening ----------------------------------------------------
@@ -321,20 +324,20 @@ FRONTEND_BASE_URL = os.environ.get('FRONTEND_BASE_URL', 'http://localhost:5173')
 if not DEBUG:
     # nginx terminates TLS and forwards this header; without it Django thinks
     # every request is plain HTTP and redirect loops on SECURE_SSL_REDIRECT.
-    SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
-    SECURE_SSL_REDIRECT = env_bool('SECURE_SSL_REDIRECT', True)
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    SECURE_SSL_REDIRECT = env_bool("SECURE_SSL_REDIRECT", True)
 
     # HSTS: tell browsers to only ever use HTTPS for this domain.
     # Start with a low max-age. Once you're confident, raise to 31536000 (1 year).
     # WARNING: preload + a long max-age is effectively irreversible — if HTTPS
     # breaks later, browsers will refuse to fall back to HTTP.
-    SECURE_HSTS_SECONDS = int(os.environ.get('SECURE_HSTS_SECONDS', 3600))
-    SECURE_HSTS_INCLUDE_SUBDOMAINS = env_bool('SECURE_HSTS_INCLUDE_SUBDOMAINS', False)
-    SECURE_HSTS_PRELOAD = env_bool('SECURE_HSTS_PRELOAD', False)
+    SECURE_HSTS_SECONDS = int(os.environ.get("SECURE_HSTS_SECONDS", 3600))
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = env_bool("SECURE_HSTS_INCLUDE_SUBDOMAINS", False)
+    SECURE_HSTS_PRELOAD = env_bool("SECURE_HSTS_PRELOAD", False)
 
     SECURE_CONTENT_TYPE_NOSNIFF = True
-    SECURE_REFERRER_POLICY = 'same-origin'
-    X_FRAME_OPTIONS = 'DENY'
+    SECURE_REFERRER_POLICY = "same-origin"
+    X_FRAME_OPTIONS = "DENY"
 
     # Cookies must not travel over plain HTTP once TLS is available.
     SESSION_COOKIE_SECURE = True
@@ -344,37 +347,36 @@ if not DEBUG:
 # --- Logging -----------------------------------------------------------------
 # Log to stdout so `docker compose logs` and any log shipper can pick it up.
 LOGGING = {
-    'version': 1,
-    'disable_existing_loggers': False,
-    'formatters': {
-        'verbose': {
-            'format': '{levelname} {asctime} {name} {message}',
-            'style': '{',
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {
+        "verbose": {
+            "format": "{levelname} {asctime} {name} {message}",
+            "style": "{",
         },
     },
-    'handlers': {
-        'console': {
-            'class': 'logging.StreamHandler',
-            'formatter': 'verbose',
+    "handlers": {
+        "console": {
+            "class": "logging.StreamHandler",
+            "formatter": "verbose",
         },
     },
-    'root': {
-        'handlers': ['console'],
-        'level': os.environ.get('DJANGO_LOG_LEVEL', 'INFO'),
+    "root": {
+        "handlers": ["console"],
+        "level": os.environ.get("DJANGO_LOG_LEVEL", "INFO"),
     },
-    'loggers': {
-        'django.request': {
-            'handlers': ['console'],
-            'level': 'WARNING',
-            'propagate': False,
+    "loggers": {
+        "django.request": {
+            "handlers": ["console"],
+            "level": "WARNING",
+            "propagate": False,
         },
         # Audit trail for access to patient data — see medconnect_app/audit.py.
         # Keep this at INFO in production; it is a GDPR accountability record.
-        'medconnect.audit': {
-            'handlers': ['console'],
-            'level': 'INFO',
-            'propagate': False,
+        "medconnect.audit": {
+            "handlers": ["console"],
+            "level": "INFO",
+            "propagate": False,
         },
     },
 }
-

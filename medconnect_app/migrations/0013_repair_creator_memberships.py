@@ -13,23 +13,24 @@ it or reach the moderator queue.
 This backfills the missing rows and promotes existing creator memberships to
 moderator. It is idempotent and safe to re-run.
 """
+
 from django.db import migrations
 
 
 def repair(apps, schema_editor):
-    Community = apps.get_model('medconnect_app', 'Community')
-    CommunityMembership = apps.get_model('medconnect_app', 'CommunityMembership')
+    Community = apps.get_model("medconnect_app", "Community")
+    CommunityMembership = apps.get_model("medconnect_app", "CommunityMembership")
 
     created = promoted = 0
 
-    for community in Community.objects.select_related('created_by').all():
+    for community in Community.objects.select_related("created_by").all():
         if community.created_by_id is None:
             continue
 
         membership, was_created = CommunityMembership.objects.get_or_create(
             community=community,
             member_id=community.created_by_id,
-            defaults={'is_moderator': True, 'status': 'active'},
+            defaults={"is_moderator": True, "status": "active"},
         )
 
         if was_created:
@@ -38,12 +39,12 @@ def repair(apps, schema_editor):
             # The row existed but may be pending or non-moderator — a creator
             # should always be both.
             changed = []
-            if membership.status != 'active':
-                membership.status = 'active'
-                changed.append('status')
+            if membership.status != "active":
+                membership.status = "active"
+                changed.append("status")
             if not membership.is_moderator:
                 membership.is_moderator = True
-                changed.append('is_moderator')
+                changed.append("is_moderator")
             if changed:
                 membership.save(update_fields=changed)
                 promoted += 1
@@ -52,7 +53,7 @@ def repair(apps, schema_editor):
         community.moderators.add(community.created_by_id)
 
     if created or promoted:
-        print(f'\n  repaired creator memberships: {created} created, {promoted} promoted')
+        print(f"\n  repaired creator memberships: {created} created, {promoted} promoted")
 
 
 def noop(apps, schema_editor):
@@ -63,7 +64,7 @@ def noop(apps, schema_editor):
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('medconnect_app', '0012_alter_communitypost_options_and_more'),
+        ("medconnect_app", "0012_alter_communitypost_options_and_more"),
     ]
 
     operations = [

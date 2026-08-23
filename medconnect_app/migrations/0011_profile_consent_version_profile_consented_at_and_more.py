@@ -8,43 +8,87 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('medconnect_app', '0010_appointment_study_studydocument'),
+        ("medconnect_app", "0010_appointment_study_studydocument"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 
     operations = [
         migrations.AddField(
-            model_name='profile',
-            name='consent_version',
-            field=models.CharField(blank=True, help_text='Version of the privacy notice consented to, e.g. "2026-07-01".', max_length=32),
+            model_name="profile",
+            name="consent_version",
+            field=models.CharField(
+                blank=True,
+                help_text='Version of the privacy notice consented to, e.g. "2026-07-01".',
+                max_length=32,
+            ),
         ),
         migrations.AddField(
-            model_name='profile',
-            name='consented_at',
-            field=models.DateTimeField(blank=True, help_text='When the user gave explicit consent to health-data processing.', null=True),
+            model_name="profile",
+            name="consented_at",
+            field=models.DateTimeField(
+                blank=True,
+                help_text="When the user gave explicit consent to health-data processing.",
+                null=True,
+            ),
         ),
         migrations.AlterField(
-            model_name='profile',
-            name='role',
-            field=models.CharField(choices=[('patient', 'Patient'), ('researcher', 'Researcher')], default='patient', max_length=20),
+            model_name="profile",
+            name="role",
+            field=models.CharField(
+                choices=[("patient", "Patient"), ("researcher", "Researcher")],
+                default="patient",
+                max_length=20,
+            ),
         ),
         migrations.CreateModel(
-            name='AccessLog',
+            name="AccessLog",
             fields=[
-                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
-                ('action', models.CharField(max_length=32)),
-                ('resource', models.CharField(max_length=64)),
-                ('resource_id', models.CharField(blank=True, max_length=64)),
-                ('ip_address', models.GenericIPAddressField(blank=True, null=True)),
-                ('user_agent', models.CharField(blank=True, max_length=400)),
-                ('context', models.JSONField(blank=True, default=dict)),
-                ('created_at', models.DateTimeField(auto_now_add=True)),
-                ('actor', models.ForeignKey(blank=True, help_text='Who performed the action.', null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='access_logs', to=settings.AUTH_USER_MODEL)),
-                ('subject', models.ForeignKey(blank=True, help_text='The patient the accessed data is ABOUT.', null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='accesses_about_me', to='medconnect_app.profile')),
+                (
+                    "id",
+                    models.BigAutoField(
+                        auto_created=True, primary_key=True, serialize=False, verbose_name="ID"
+                    ),
+                ),
+                ("action", models.CharField(max_length=32)),
+                ("resource", models.CharField(max_length=64)),
+                ("resource_id", models.CharField(blank=True, max_length=64)),
+                ("ip_address", models.GenericIPAddressField(blank=True, null=True)),
+                ("user_agent", models.CharField(blank=True, max_length=400)),
+                ("context", models.JSONField(blank=True, default=dict)),
+                ("created_at", models.DateTimeField(auto_now_add=True)),
+                (
+                    "actor",
+                    models.ForeignKey(
+                        blank=True,
+                        help_text="Who performed the action.",
+                        null=True,
+                        on_delete=django.db.models.deletion.SET_NULL,
+                        related_name="access_logs",
+                        to=settings.AUTH_USER_MODEL,
+                    ),
+                ),
+                (
+                    "subject",
+                    models.ForeignKey(
+                        blank=True,
+                        help_text="The patient the accessed data is ABOUT.",
+                        null=True,
+                        on_delete=django.db.models.deletion.SET_NULL,
+                        related_name="accesses_about_me",
+                        to="medconnect_app.profile",
+                    ),
+                ),
             ],
             options={
-                'ordering': ['-created_at'],
-                'indexes': [models.Index(fields=['subject', '-created_at'], name='medconnect__subject_f6d485_idx'), models.Index(fields=['actor', '-created_at'], name='medconnect__actor_i_417684_idx')],
+                "ordering": ["-created_at"],
+                "indexes": [
+                    models.Index(
+                        fields=["subject", "-created_at"], name="medconnect__subject_f6d485_idx"
+                    ),
+                    models.Index(
+                        fields=["actor", "-created_at"], name="medconnect__actor_i_417684_idx"
+                    ),
+                ],
             },
         ),
     ]

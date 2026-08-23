@@ -7,41 +7,59 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('medconnect_app', '0011_profile_consent_version_profile_consented_at_and_more'),
+        ("medconnect_app", "0011_profile_consent_version_profile_consented_at_and_more"),
     ]
 
     operations = [
         migrations.AlterModelOptions(
-            name='communitypost',
-            options={'ordering': ['-is_pinned', '-created_at']},
+            name="communitypost",
+            options={"ordering": ["-is_pinned", "-created_at"]},
         ),
         migrations.AddField(
-            model_name='communitymembership',
-            name='decided_at',
+            model_name="communitymembership",
+            name="decided_at",
             field=models.DateTimeField(blank=True, null=True),
         ),
         migrations.AddField(
-            model_name='communitymembership',
-            name='decided_by',
-            field=models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='membership_decisions', to='medconnect_app.profile'),
+            model_name="communitymembership",
+            name="decided_by",
+            field=models.ForeignKey(
+                blank=True,
+                null=True,
+                on_delete=django.db.models.deletion.SET_NULL,
+                related_name="membership_decisions",
+                to="medconnect_app.profile",
+            ),
         ),
         migrations.AddField(
-            model_name='communitymembership',
-            name='join_message',
-            field=models.TextField(blank=True, help_text='Optional note from the requester to moderators.'),
+            model_name="communitymembership",
+            name="join_message",
+            field=models.TextField(
+                blank=True, help_text="Optional note from the requester to moderators."
+            ),
         ),
         migrations.AddField(
-            model_name='communitymembership',
-            name='status',
-            field=models.CharField(choices=[('pending', 'Awaiting approval'), ('active', 'Member'), ('banned', 'Removed')], default='active', max_length=10),
+            model_name="communitymembership",
+            name="status",
+            field=models.CharField(
+                choices=[
+                    ("pending", "Awaiting approval"),
+                    ("active", "Member"),
+                    ("banned", "Removed"),
+                ],
+                default="active",
+                max_length=10,
+            ),
         ),
         migrations.AddField(
-            model_name='communitypost',
-            name='is_pinned',
+            model_name="communitypost",
+            name="is_pinned",
             field=models.BooleanField(default=False),
         ),
         migrations.AddIndex(
-            model_name='communitymembership',
-            index=models.Index(fields=['community', 'status'], name='medconnect__communi_12ebf0_idx'),
+            model_name="communitymembership",
+            index=models.Index(
+                fields=["community", "status"], name="medconnect__communi_12ebf0_idx"
+            ),
         ),
     ]

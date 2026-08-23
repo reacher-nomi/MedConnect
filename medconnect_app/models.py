@@ -1,5 +1,5 @@
-from django.db import models
 from django.contrib.auth.models import User
+from django.db import models
 
 
 class AccessLog(models.Model):
@@ -13,14 +13,22 @@ class AccessLog(models.Model):
     of what they did; `subject` likewise, so a patient exercising their right
     to erasure does not erase evidence of who accessed their data beforehand.
     """
+
     actor = models.ForeignKey(
-        User, on_delete=models.SET_NULL, null=True, blank=True,
-        related_name='access_logs', help_text='Who performed the action.',
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="access_logs",
+        help_text="Who performed the action.",
     )
     subject = models.ForeignKey(
-        'Profile', on_delete=models.SET_NULL, null=True, blank=True,
-        related_name='accesses_about_me',
-        help_text='The patient the accessed data is ABOUT.',
+        "Profile",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="accesses_about_me",
+        help_text="The patient the accessed data is ABOUT.",
     )
     action = models.CharField(max_length=32)
     resource = models.CharField(max_length=64)
@@ -31,26 +39,26 @@ class AccessLog(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        ordering = ['-created_at']
+        ordering = ["-created_at"]
         indexes = [
             # "who accessed MY data?" — the data-subject question.
-            models.Index(fields=['subject', '-created_at']),
+            models.Index(fields=["subject", "-created_at"]),
             # "what did this account do?" — the breach-investigation question.
-            models.Index(fields=['actor', '-created_at']),
+            models.Index(fields=["actor", "-created_at"]),
         ]
 
     def __str__(self):
-        return f'{self.created_at:%Y-%m-%d %H:%M} {self.action} {self.resource}#{self.resource_id}'
+        return f"{self.created_at:%Y-%m-%d %H:%M} {self.action} {self.resource}#{self.resource_id}"
 
 
 class Profile(models.Model):
     ROLE_CHOICES = [
-        ('patient', 'Patient'),
-        ('researcher', 'Researcher'),
+        ("patient", "Patient"),
+        ("researcher", "Researcher"),
     ]
     user = models.OneToOneField(User, on_delete=models.CASCADE)
-    role = models.CharField(max_length=20, choices=ROLE_CHOICES, default='patient')
-    profile_picture = models.ImageField(upload_to='profile_pictures/', null=True, blank=True)
+    role = models.CharField(max_length=20, choices=ROLE_CHOICES, default="patient")
+    profile_picture = models.ImageField(upload_to="profile_pictures/", null=True, blank=True)
     bio = models.TextField(blank=True)
     address = models.TextField(blank=True)
     emergency_contact_name = models.CharField(max_length=100, blank=True)
@@ -64,22 +72,26 @@ class Profile(models.Model):
     # show WHEN it was given and to WHICH version of the terms — an unchecked
     # box or an implied agreement does not qualify.
     consented_at = models.DateTimeField(
-        null=True, blank=True,
-        help_text='When the user gave explicit consent to health-data processing.',
+        null=True,
+        blank=True,
+        help_text="When the user gave explicit consent to health-data processing.",
     )
     consent_version = models.CharField(
-        max_length=32, blank=True,
+        max_length=32,
+        blank=True,
         help_text='Version of the privacy notice consented to, e.g. "2026-07-01".',
     )
 
     @property
     def has_valid_consent(self):
         from django.conf import settings
-        current = getattr(settings, 'CURRENT_CONSENT_VERSION', '')
+
+        current = getattr(settings, "CURRENT_CONSENT_VERSION", "")
         return bool(self.consented_at) and self.consent_version == current
 
     def __str__(self):
         return f"{self.user.username} ({self.role})"
+
 
 class PatientProfile(models.Model):
     profile = models.OneToOneField(Profile, on_delete=models.CASCADE)
@@ -103,8 +115,9 @@ class PatientProfile(models.Model):
     def bmi(self):
         if self.height and self.weight:
             height_m = self.height / 100
-            return round(self.weight / (height_m ** 2), 2)
+            return round(self.weight / (height_m**2), 2)
         return None
+
 
 class ResearcherProfile(models.Model):
     profile = models.OneToOneField(Profile, on_delete=models.CASCADE)
@@ -120,25 +133,26 @@ class ResearcherProfile(models.Model):
     def __str__(self):
         return f"Researcher: {self.profile.user.get_full_name()}"
 
+
 # EHR Models
 class MedicalRecord(models.Model):
     RECORD_TYPE_CHOICES = [
-        ('lab_result', 'Lab Result'),
-        ('imaging', 'Imaging'),
-        ('prescription', 'Prescription'),
-        ('consultation', 'Consultation'),
-        ('procedure', 'Procedure'),
-        ('vaccination', 'Vaccination'),
-        ('other', 'Other'),
+        ("lab_result", "Lab Result"),
+        ("imaging", "Imaging"),
+        ("prescription", "Prescription"),
+        ("consultation", "Consultation"),
+        ("procedure", "Procedure"),
+        ("vaccination", "Vaccination"),
+        ("other", "Other"),
     ]
-    
-    patient = models.ForeignKey(Profile, on_delete=models.CASCADE, related_name='medical_records')
+
+    patient = models.ForeignKey(Profile, on_delete=models.CASCADE, related_name="medical_records")
     record_type = models.CharField(max_length=20, choices=RECORD_TYPE_CHOICES)
     title = models.CharField(max_length=200)
     description = models.TextField()
     date = models.DateField()
     provider = models.CharField(max_length=200)
-    file = models.FileField(upload_to='medical_records/', null=True, blank=True)
+    file = models.FileField(upload_to="medical_records/", null=True, blank=True)
     notes = models.TextField(blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -147,10 +161,11 @@ class MedicalRecord(models.Model):
         return f"{self.patient.user.username} - {self.title}"
 
     class Meta:
-        ordering = ['-date']
+        ordering = ["-date"]
+
 
 class VitalSigns(models.Model):
-    patient = models.ForeignKey(Profile, on_delete=models.CASCADE, related_name='vital_signs')
+    patient = models.ForeignKey(Profile, on_delete=models.CASCADE, related_name="vital_signs")
     date = models.DateTimeField()
     blood_pressure_systolic = models.PositiveIntegerField(null=True, blank=True)
     blood_pressure_diastolic = models.PositiveIntegerField(null=True, blank=True)
@@ -167,23 +182,24 @@ class VitalSigns(models.Model):
         return f"{self.patient.user.username} - {self.date.strftime('%Y-%m-%d %H:%M')}"
 
     class Meta:
-        ordering = ['-date']
+        ordering = ["-date"]
+
 
 class Medication(models.Model):
     MEDICATION_STATUS_CHOICES = [
-        ('active', 'Active'),
-        ('discontinued', 'Discontinued'),
-        ('completed', 'Completed'),
+        ("active", "Active"),
+        ("discontinued", "Discontinued"),
+        ("completed", "Completed"),
     ]
-    
-    patient = models.ForeignKey(Profile, on_delete=models.CASCADE, related_name='medications')
+
+    patient = models.ForeignKey(Profile, on_delete=models.CASCADE, related_name="medications")
     name = models.CharField(max_length=200)
     dosage = models.CharField(max_length=100)
     frequency = models.CharField(max_length=100)
     start_date = models.DateField()
     end_date = models.DateField(null=True, blank=True)
     prescribed_by = models.CharField(max_length=200)
-    status = models.CharField(max_length=20, choices=MEDICATION_STATUS_CHOICES, default='active')
+    status = models.CharField(max_length=20, choices=MEDICATION_STATUS_CHOICES, default="active")
     side_effects = models.TextField(blank=True)
     notes = models.TextField(blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -193,10 +209,11 @@ class Medication(models.Model):
         return f"{self.patient.user.username} - {self.name}"
 
     class Meta:
-        ordering = ['-start_date']
+        ordering = ["-start_date"]
+
 
 class Immunization(models.Model):
-    patient = models.ForeignKey(Profile, on_delete=models.CASCADE, related_name='immunizations')
+    patient = models.ForeignKey(Profile, on_delete=models.CASCADE, related_name="immunizations")
     vaccine_name = models.CharField(max_length=200)
     date_administered = models.DateField()
     next_due_date = models.DateField(null=True, blank=True)
@@ -209,17 +226,18 @@ class Immunization(models.Model):
         return f"{self.patient.user.username} - {self.vaccine_name}"
 
     class Meta:
-        ordering = ['-date_administered']
+        ordering = ["-date_administered"]
+
 
 class Allergy(models.Model):
     SEVERITY_CHOICES = [
-        ('mild', 'Mild'),
-        ('moderate', 'Moderate'),
-        ('severe', 'Severe'),
-        ('life_threatening', 'Life-threatening'),
+        ("mild", "Mild"),
+        ("moderate", "Moderate"),
+        ("severe", "Severe"),
+        ("life_threatening", "Life-threatening"),
     ]
-    
-    patient = models.ForeignKey(Profile, on_delete=models.CASCADE, related_name='allergies')
+
+    patient = models.ForeignKey(Profile, on_delete=models.CASCADE, related_name="allergies")
     allergen = models.CharField(max_length=200)
     reaction = models.TextField()
     severity = models.CharField(max_length=20, choices=SEVERITY_CHOICES)
@@ -231,27 +249,28 @@ class Allergy(models.Model):
         return f"{self.patient.user.username} - {self.allergen}"
 
     class Meta:
-        ordering = ['-created_at']
+        ordering = ["-created_at"]
+
 
 class ResearchStudy(models.Model):
     STATUS_CHOICES = [
-        ('recruiting', 'Recruiting Participants'),
-        ('in_progress', 'Study in Progress'),
-        ('completed', 'Study Completed'),
-        ('cancelled', 'Study Cancelled'),
+        ("recruiting", "Recruiting Participants"),
+        ("in_progress", "Study in Progress"),
+        ("completed", "Study Completed"),
+        ("cancelled", "Study Cancelled"),
     ]
-    
+
     PHASE_CHOICES = [
-        ('Phase I', 'Phase I'),
-        ('Phase II', 'Phase II'),
-        ('Phase III', 'Phase III'),
-        ('Phase IV', 'Phase IV'),
-        ('Pre-clinical', 'Pre-clinical'),
+        ("Phase I", "Phase I"),
+        ("Phase II", "Phase II"),
+        ("Phase III", "Phase III"),
+        ("Phase IV", "Phase IV"),
+        ("Pre-clinical", "Pre-clinical"),
     ]
-    
+
     title = models.CharField(max_length=200)
     description = models.TextField()
-    phase = models.CharField(max_length=20, choices=PHASE_CHOICES, default='Phase I')
+    phase = models.CharField(max_length=20, choices=PHASE_CHOICES, default="Phase I")
     sponsor = models.CharField(max_length=200)
     location = models.CharField(max_length=200)
     eligibility_criteria = models.TextField()
@@ -260,12 +279,14 @@ class ResearchStudy(models.Model):
     current_enrollment = models.PositiveIntegerField(default=0)
     start_date = models.DateField()
     estimated_completion_date = models.DateField()
-    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='recruiting')
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default="recruiting")
     compensation = models.CharField(max_length=100, blank=True)
     contact_name = models.CharField(max_length=100)
     contact_email = models.EmailField()
     contact_phone = models.CharField(max_length=20)
-    created_by = models.ForeignKey(Profile, on_delete=models.CASCADE, related_name='created_studies')
+    created_by = models.ForeignKey(
+        Profile, on_delete=models.CASCADE, related_name="created_studies"
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -273,22 +294,25 @@ class ResearchStudy(models.Model):
         return self.title
 
     class Meta:
-        ordering = ['-created_at']
+        ordering = ["-created_at"]
+
 
 class StudyParticipation(models.Model):
     STATUS_CHOICES = [
-        ('interested', 'Interested'),
-        ('applied', 'Applied'),
-        ('screening', 'Screening'),
-        ('enrolled', 'Enrolled'),
-        ('completed', 'Completed'),
-        ('withdrawn', 'Withdrawn'),
-        ('rejected', 'Rejected'),
+        ("interested", "Interested"),
+        ("applied", "Applied"),
+        ("screening", "Screening"),
+        ("enrolled", "Enrolled"),
+        ("completed", "Completed"),
+        ("withdrawn", "Withdrawn"),
+        ("rejected", "Rejected"),
     ]
-    
-    study = models.ForeignKey(ResearchStudy, on_delete=models.CASCADE, related_name='participants')
-    patient = models.ForeignKey(Profile, on_delete=models.CASCADE, related_name='study_participations')
-    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='interested')
+
+    study = models.ForeignKey(ResearchStudy, on_delete=models.CASCADE, related_name="participants")
+    patient = models.ForeignKey(
+        Profile, on_delete=models.CASCADE, related_name="study_participations"
+    )
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default="interested")
     applied_date = models.DateTimeField(auto_now_add=True)
     enrolled_date = models.DateTimeField(null=True, blank=True)
     # When the researcher last changed the status. `enrolled_date` only covers
@@ -299,30 +323,37 @@ class StudyParticipation(models.Model):
     notes = models.TextField(blank=True)
 
     class Meta:
-        unique_together = ['study', 'patient']
-        ordering = ['-applied_date']
+        unique_together = ["study", "patient"]
+        ordering = ["-applied_date"]
 
     def __str__(self):
         return f"{self.patient.user.username} - {self.study.title}"
 
+
 class Appointment(models.Model):
     STATUS_CHOICES = [
-        ('scheduled', 'Scheduled'),
-        ('completed', 'Completed'),
-        ('cancelled', 'Cancelled'),
-        ('rescheduled', 'Rescheduled'),
+        ("scheduled", "Scheduled"),
+        ("completed", "Completed"),
+        ("cancelled", "Cancelled"),
+        ("rescheduled", "Rescheduled"),
     ]
-    
-    patient = models.ForeignKey(Profile, on_delete=models.CASCADE, related_name='appointments')
+
+    patient = models.ForeignKey(Profile, on_delete=models.CASCADE, related_name="appointments")
     # Optional link to a study when appointments are scheduled in the context of a research study
-    study = models.ForeignKey('ResearchStudy', on_delete=models.SET_NULL, null=True, blank=True, related_name='appointments')
+    study = models.ForeignKey(
+        "ResearchStudy",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="appointments",
+    )
     doctor_name = models.CharField(max_length=255)
     doctor_specialization = models.CharField(max_length=100, blank=True)
     appointment_date = models.DateTimeField()
     address = models.TextField()
     reason = models.TextField()
     notes = models.TextField(blank=True)
-    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='scheduled')
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default="scheduled")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -330,30 +361,38 @@ class Appointment(models.Model):
         return f"Appointment with {self.doctor_name} on {self.appointment_date.strftime('%Y-%m-%d %H:%M')}"
 
     class Meta:
-        ordering = ['-appointment_date']
+        ordering = ["-appointment_date"]
 
 
 class StudyDocument(models.Model):
     """Documents associated with a research study (e.g., consent forms, protocols)."""
+
     DOC_TYPE_CHOICES = [
-        ('consent', 'Consent Form'),
-        ('protocol', 'Study Protocol'),
-        ('guideline', 'Guideline'),
-        ('other', 'Other'),
+        ("consent", "Consent Form"),
+        ("protocol", "Study Protocol"),
+        ("guideline", "Guideline"),
+        ("other", "Other"),
     ]
 
-    study = models.ForeignKey(ResearchStudy, on_delete=models.CASCADE, related_name='documents')
-    uploaded_by = models.ForeignKey(Profile, on_delete=models.SET_NULL, null=True, blank=True, related_name='uploaded_study_documents')
-    file = models.FileField(upload_to='study_documents/')
+    study = models.ForeignKey(ResearchStudy, on_delete=models.CASCADE, related_name="documents")
+    uploaded_by = models.ForeignKey(
+        Profile,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="uploaded_study_documents",
+    )
+    file = models.FileField(upload_to="study_documents/")
     name = models.CharField(max_length=255)
-    doc_type = models.CharField(max_length=20, choices=DOC_TYPE_CHOICES, default='other')
+    doc_type = models.CharField(max_length=20, choices=DOC_TYPE_CHOICES, default="other")
     uploaded_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):
         return f"{self.study.title} - {self.name}"
 
     class Meta:
-        ordering = ['-uploaded_at']
+        ordering = ["-uploaded_at"]
+
 
 class Community(models.Model):
     name = models.CharField(max_length=255)
@@ -363,8 +402,10 @@ class Community(models.Model):
     tags = models.JSONField(default=list)  # Store tags as JSON array
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
-    created_by = models.ForeignKey(Profile, on_delete=models.CASCADE, related_name='created_communities')
-    moderators = models.ManyToManyField(Profile, related_name='moderated_communities', blank=True)
+    created_by = models.ForeignKey(
+        Profile, on_delete=models.CASCADE, related_name="created_communities"
+    )
+    moderators = models.ManyToManyField(Profile, related_name="moderated_communities", blank=True)
 
     def __str__(self):
         return self.name
@@ -373,15 +414,15 @@ class Community(models.Model):
     def member_count(self):
         # Only approved members count. Pending requests are not members yet,
         # and counting them would overstate how active a group is.
-        return self.members.filter(status='active').count()
+        return self.members.filter(status="active").count()
 
     @property
     def pending_count(self):
-        return self.members.filter(status='pending').count()
+        return self.members.filter(status="pending").count()
 
     @property
     def last_activity(self):
-        latest_post = self.posts.order_by('-created_at').first()
+        latest_post = self.posts.order_by("-created_at").first()
         return latest_post.created_at if latest_post else self.created_at
 
     def membership_for(self, profile):
@@ -402,12 +443,12 @@ class Community(models.Model):
         if not self.is_private:
             return True
         membership = self.membership_for(profile)
-        return membership is not None and membership.status == 'active'
+        return membership is not None and membership.status == "active"
 
     def can_post(self, profile):
         """Posting always requires approved membership, public or private."""
         membership = self.membership_for(profile)
-        return membership is not None and membership.status == 'active'
+        return membership is not None and membership.status == "active"
 
     def can_moderate(self, profile):
         if profile is None:
@@ -415,44 +456,49 @@ class Community(models.Model):
         if self.created_by_id == profile.id:
             return True
         membership = self.membership_for(profile)
-        return membership is not None and membership.status == 'active' and membership.is_moderator
+        return membership is not None and membership.status == "active" and membership.is_moderator
 
 
 class CommunityMembership(models.Model):
     STATUS_CHOICES = [
-        ('pending', 'Awaiting approval'),
-        ('active', 'Member'),
-        ('banned', 'Removed'),
+        ("pending", "Awaiting approval"),
+        ("active", "Member"),
+        ("banned", "Removed"),
     ]
 
-    community = models.ForeignKey(Community, on_delete=models.CASCADE, related_name='members')
-    member = models.ForeignKey(Profile, on_delete=models.CASCADE, related_name='joined_communities')
+    community = models.ForeignKey(Community, on_delete=models.CASCADE, related_name="members")
+    member = models.ForeignKey(Profile, on_delete=models.CASCADE, related_name="joined_communities")
     joined_at = models.DateTimeField(auto_now_add=True)
     is_moderator = models.BooleanField(default=False)
 
     # Joining a public group is immediate; a private group creates a 'pending'
     # row that a moderator must approve. 'banned' is kept rather than deleted so
     # a removed member cannot simply re-join and so moderators retain a record.
-    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default='active')
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default="active")
     decided_at = models.DateTimeField(null=True, blank=True)
     decided_by = models.ForeignKey(
-        Profile, on_delete=models.SET_NULL, null=True, blank=True,
-        related_name='membership_decisions',
+        Profile,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="membership_decisions",
     )
     join_message = models.TextField(
-        blank=True, help_text='Optional note from the requester to moderators.')
+        blank=True, help_text="Optional note from the requester to moderators."
+    )
 
     class Meta:
-        unique_together = ['community', 'member']
-        ordering = ['-joined_at']
-        indexes = [models.Index(fields=['community', 'status'])]
+        unique_together = ["community", "member"]
+        ordering = ["-joined_at"]
+        indexes = [models.Index(fields=["community", "status"])]
 
     def __str__(self):
         return f"{self.member.user.username} in {self.community.name} ({self.status})"
 
+
 class CommunityPost(models.Model):
-    community = models.ForeignKey(Community, on_delete=models.CASCADE, related_name='posts')
-    author = models.ForeignKey(Profile, on_delete=models.CASCADE, related_name='community_posts')
+    community = models.ForeignKey(Community, on_delete=models.CASCADE, related_name="posts")
+    author = models.ForeignKey(Profile, on_delete=models.CASCADE, related_name="community_posts")
     content = models.TextField()
     # Moderators pin announcements — group rules, a study opportunity — so they
     # stay above the feed instead of scrolling away.
@@ -462,7 +508,7 @@ class CommunityPost(models.Model):
 
     class Meta:
         # Pinned first, then newest. Matches what people expect from a group.
-        ordering = ['-is_pinned', '-created_at']
+        ordering = ["-is_pinned", "-created_at"]
 
     def __str__(self):
         return f"Post by {self.author.user.username} in {self.community.name}"
@@ -475,9 +521,10 @@ class CommunityPost(models.Model):
     def comment_count(self):
         return self.comments.count()
 
+
 class PostAttachment(models.Model):
-    post = models.ForeignKey(CommunityPost, on_delete=models.CASCADE, related_name='attachments')
-    file = models.FileField(upload_to='community_attachments/')
+    post = models.ForeignKey(CommunityPost, on_delete=models.CASCADE, related_name="attachments")
+    file = models.FileField(upload_to="community_attachments/")
     filename = models.CharField(max_length=255)
     file_type = models.CharField(max_length=100)
     uploaded_at = models.DateTimeField(auto_now_add=True)
@@ -485,47 +532,57 @@ class PostAttachment(models.Model):
     def __str__(self):
         return f"Attachment: {self.filename}"
 
+
 class PostLike(models.Model):
-    post = models.ForeignKey(CommunityPost, on_delete=models.CASCADE, related_name='likes')
-    user = models.ForeignKey(Profile, on_delete=models.CASCADE, related_name='post_likes')
+    post = models.ForeignKey(CommunityPost, on_delete=models.CASCADE, related_name="likes")
+    user = models.ForeignKey(Profile, on_delete=models.CASCADE, related_name="post_likes")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        unique_together = ['post', 'user']
+        unique_together = ["post", "user"]
 
     def __str__(self):
         return f"{self.user.user.username} likes {self.post}"
 
+
 class PostComment(models.Model):
-    post = models.ForeignKey(CommunityPost, on_delete=models.CASCADE, related_name='comments')
-    author = models.ForeignKey(Profile, on_delete=models.CASCADE, related_name='post_comments')
+    post = models.ForeignKey(CommunityPost, on_delete=models.CASCADE, related_name="comments")
+    author = models.ForeignKey(Profile, on_delete=models.CASCADE, related_name="post_comments")
     content = models.TextField()
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        ordering = ['created_at']
+        ordering = ["created_at"]
 
     def __str__(self):
         return f"Comment by {self.author.user.username} on {self.post}"
 
+
 class ContactRequest(models.Model):
     """Model for contact requests between researchers and patients"""
+
     STATUS_CHOICES = [
-        ('pending', 'Pending'),
-        ('accepted', 'Accepted'),
-        ('declined', 'Declined'),
+        ("pending", "Pending"),
+        ("accepted", "Accepted"),
+        ("declined", "Declined"),
     ]
-    
-    researcher = models.ForeignKey(Profile, on_delete=models.CASCADE, related_name='sent_contact_requests')
-    patient = models.ForeignKey(Profile, on_delete=models.CASCADE, related_name='received_contact_requests')
+
+    researcher = models.ForeignKey(
+        Profile, on_delete=models.CASCADE, related_name="sent_contact_requests"
+    )
+    patient = models.ForeignKey(
+        Profile, on_delete=models.CASCADE, related_name="received_contact_requests"
+    )
     message = models.TextField()
-    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='pending')
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default="pending")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
-    
+
     class Meta:
-        unique_together = ['researcher', 'patient']
-        ordering = ['-created_at']
-    
+        unique_together = ["researcher", "patient"]
+        ordering = ["-created_at"]
+
     def __str__(self):
-        return f"Contact request from {self.researcher.user.username} to {self.patient.user.username}"
+        return (
+            f"Contact request from {self.researcher.user.username} to {self.patient.user.username}"
+        )
