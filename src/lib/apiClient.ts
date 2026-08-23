@@ -15,6 +15,17 @@
  */
 const BASE = import.meta.env.VITE_API_BASE_URL ?? '/api';
 
+/**
+ * Fallback CSRF token for when frontend and backend are on different origins
+ * (e.g. GitHub Pages + Render). `document.cookie` only ever exposes cookies
+ * belonging to the page's OWN origin — a cookie set by a cross-origin API
+ * response is invisible to this page's JS no matter what SameSite/credentials
+ * settings are used. The backend also returns the token in the JSON body
+ * (see api_csrf and api_login) specifically so this fallback has something to
+ * read. Same-origin deployments never need this — the cookie read below wins.
+ */
+let csrfTokenMemo: string | null = null;
+
 /** Methods that Django's CSRF middleware considers "unsafe" and will check. */
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS', 'TRACE']);
 
@@ -84,7 +95,7 @@ export async function apiClient<T = unknown>(
   // safe method, so this cannot recurse.
   if (!SAFE_METHODS.has(method)) {
     await ensureCsrfCookie();
-    const token = getCookie('csrftoken');
+    const token = getCookie('csrftoken') ?? csrfTokenMemo;
     if (token) headers.set('X-CSRFToken', token);
   }
 
@@ -105,6 +116,13 @@ export async function apiClient<T = unknown>(
     response.status === 204
       ? null
       : await response.json().catch(() => null);
+
+  // Whenever the backend hands us a fresh token (initial /csrf/ call, or a
+  // rotation on login), remember it for the cross-origin fallback above.
+  if (data && typeof data === 'object' && 'csrfToken' in data) {
+    const token = (data as { csrfToken?: unknown }).csrfToken;
+    if (typeof token === 'string' && token) csrfTokenMemo = token;
+  }
 
   if (!response.ok) {
     const message =
@@ -135,9 +153,10 @@ export async function apiClient<T = unknown>(
  * Safe to call repeatedly — it returns immediately once the cookie exists.
  */
 export async function ensureCsrfCookie(): Promise<void> {
-  if (getCookie('csrftoken')) return;
+  if (getCookie('csrftoken') || csrfTokenMemo) return;
   try {
-    await apiClient('/csrf/');
+    await apiClient('/csrf/'); // response includes csrfToken; the branch in
+    // apiClient above stores it in csrfTokenMemo as a side effect.
   } catch {
     // Non-fatal: the request below will surface a clearer error if it matters.
   }

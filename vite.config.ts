@@ -4,6 +4,11 @@ import react from '@vitejs/plugin-react';
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react()],
+  // The Docker/nginx build serves dist/ from the domain root, so this must
+  // default to '/'. GitHub Pages serves a project page from a subpath
+  // (https://<user>.github.io/<repo>/) instead - the Pages deploy workflow
+  // sets VITE_BASE_PATH to override this at build time only for that build.
+  base: process.env.VITE_BASE_PATH || '/',
   server: {
     port: 5173,
     // Proxy /api to Django so the browser sees a SINGLE origin.

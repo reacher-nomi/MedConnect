@@ -1,0 +1,83 @@
+name: Deploy Frontend to GitHub Pages
+
+on:
+  workflow_dispatch:
+  # Same pattern as deploy.yml: only after CI passes on main/master, never
+  # racing it via a plain `push` trigger.
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: [main, master]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Pages deploys must never overlap - a slow one finishing after a newer one
+# would revert the site to stale content. `cancel-in-progress: false` waits
+# instead of cancelling, since a half-applied deploy is worse than a delayed one.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    outputs:
+      configured: ${{ steps.target.outputs.configured }}
+    steps:
+      # There is no backend URL to point at until the Render (or equivalent)
+      # service exists. Without this check, the build below would ship a
+      # frontend calling '/api' on github.io itself, which has no backend -
+      # every request would 404 with no indication why.
+      - name: Check backend URL is configured
+        id: target
+        run: |
+          if [ -z "${{ vars.VITE_API_BASE_URL }}" ]; then
+            echo "No backend URL configured yet (VITE_API_BASE_URL repo variable unset) — skipping Pages build."
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.target.outputs.configured == 'true'
+
+      - uses: actions/setup-node@v4
+        if: steps.target.outputs.configured == 'true'
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        if: steps.target.outputs.configured == 'true'
+        run: npm ci
+
+      - name: Build
+        if: steps.target.outputs.configured == 'true'
+        env:
+          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
+          # Computed from the actual repo name rather than hardcoded, so a
+          # rename or fork doesn't silently break every route.
+          VITE_BASE_PATH: /${{ github.event.repository.name }}/
+        run: npm run build
+
+      - name: Upload artifact
+        if: steps.target.outputs.configured == 'true'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ./dist
+
+  deploy:
+    needs: build
+    if: needs.build.outputs.configured == 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

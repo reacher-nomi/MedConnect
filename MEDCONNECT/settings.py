@@ -224,13 +224,18 @@ CSRF_TRUSTED_ORIGINS = env_list(
 )
 
 # --- Cookies -----------------------------------------------------------------
-SESSION_COOKIE_SAMESITE = "Lax"
+# "Lax" is correct and sufficient when frontend and backend share an origin
+# (the nginx setup). A split deployment (e.g. GitHub Pages + Render) needs
+# "None" here, or the browser never sends the session/CSRF cookies on
+# cross-origin requests at all - set via env for exactly that case. "None"
+# requires Secure, which is already forced below whenever DEBUG is off.
+SESSION_COOKIE_SAMESITE = os.environ.get("SESSION_COOKIE_SAMESITE", "Lax")
 SESSION_COOKIE_SECURE = env_bool("SESSION_COOKIE_SECURE", False)  # True once on HTTPS
 SESSION_COOKIE_HTTPONLY = True  # correct: JS must never read the session id
 SESSION_COOKIE_DOMAIN = None
 SESSION_COOKIE_PATH = "/"
 
-CSRF_COOKIE_SAMESITE = "Lax"
+CSRF_COOKIE_SAMESITE = os.environ.get("CSRF_COOKIE_SAMESITE", "Lax")
 CSRF_COOKIE_SECURE = env_bool("CSRF_COOKIE_SECURE", False)  # True once on HTTPS
 # MUST be False: the SPA reads this cookie in JS to set the X-CSRFToken header.
 # Unlike the session cookie, the CSRF token is not a credential — it only has to

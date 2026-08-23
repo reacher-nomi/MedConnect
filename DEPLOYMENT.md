@@ -2,6 +2,10 @@
 
 Stack: **nginx** (serves the React SPA, reverse-proxies the API) → **gunicorn/Django** → **PostgreSQL 16**, all via Docker Compose.
 
+Two deploy paths are supported:
+1. **Single VPS** (below) — everything on one server behind nginx, one origin. This is the path the rest of this document, and the "What's verified" table, describe.
+2. **No server to manage** (see [Alternative: split deploy](#alternative-split-deploy-no-vps) at the bottom) — frontend on GitHub Pages, backend + Postgres on a free-tier PaaS (Render). Comes with real tradeoffs the single-VPS path doesn't have — read that section before picking it.
+
 ---
 
 ## Before you deploy — remaining blocker
@@ -165,3 +169,27 @@ Single origin means session cookies are first-party and CSRF works with no CORS 
 - Patient search returns clinical detail to any authenticated researcher; the design doc proposes de-identified candidates gated behind an accepted contact request
 - No rate limiting on login — consider `django-axes` before launch
 - No error reporting service wired up; `ErrorBoundary` currently only logs to console
+
+---
+
+## Alternative: split deploy (no VPS)
+
+Frontend on **GitHub Pages** (free, static), backend + Postgres on **Render** (free tier). No server to provision, patch, or SSH into. Read the tradeoffs first — they're real, not hypothetical:
+
+**Cross-origin cookies.** The single-VPS design deliberately keeps frontend and backend on one origin so session cookies work with the safer `SameSite=Lax`. Splitting them requires `SameSite=None` (set automatically via the env vars below), which works but is more exposed to browsers that restrict third-party cookies by default (Safari's ITP, in particular). Login may be less reliable for some visitors than on the single-origin setup. The CSRF mechanism itself still works cross-origin — `api_csrf` and `api_login` return the token in the JSON body specifically because a cross-origin cookie is invisible to the frontend's JS (`document.cookie` never exposes another origin's cookies) — but the cookie-blocking risk above is separate from that and isn't fixed by returning the token in the body.
+
+**Files don't persist.** Render's free web service has an *ephemeral* filesystem — anything written to `media/` (medical record uploads, profile pictures) is wiped on every redeploy or restart. Fine for a demo; not fine for real data. Fixing this means adding an object-storage backend (S3-compatible, Cloudflare R2, Backblaze B2 all have free tiers) — not done here.
+
+**Cold starts.** Render's free tier spins the service down after ~15 minutes idle. The first request after that takes 30-60s to wake it back up.
+
+### Setup
+
+1. **Backend + database (Render):** Render dashboard → New → Blueprint → point it at this repo. It reads `render.yaml` at the repo root and creates the web service (built from `Dockerfile.backend`) and a free Postgres database in one step. After creation, fill in the two `sync: false` env vars in the Render dashboard:
+   - `DJANGO_ALLOWED_HOSTS` — the hostname Render assigns, e.g. `medconnect-backend.onrender.com`
+   - `CORS_ALLOWED_ORIGINS` and `CSRF_TRUSTED_ORIGINS` — your GitHub Pages origin, e.g. `https://reacher-nomi.github.io` (scheme included, no trailing slash, no path)
+
+2. **Frontend (GitHub Pages):** Repo Settings → Pages → Source: **GitHub Actions** (one-time). Then Settings → Secrets and variables → Actions → Variables tab → add `VITE_API_BASE_URL` = `https://<your-render-hostname>/api`. `.github/workflows/deploy-pages.yml` picks this up automatically on the next push to `main` (it no-ops until that variable exists, same pattern as `deploy.yml` no-opping without `DEPLOY_HOST`).
+
+3. Push to `main`. Both `render.yaml`'s web service and the Pages workflow redeploy automatically from then on — no SSH key, no server to maintain.
+
+Both deploy paths can coexist in the same repo; nothing here disables the VPS path.

@@ -42,7 +42,13 @@ function App() {
       <QueryClientProvider client={queryClient}>
         <ToastProvider>
         <AuthProvider>
-          <Router>
+          {/* import.meta.env.BASE_URL mirrors vite.config.ts's `base` - '/' for
+              the Docker/nginx build, '/<repo>/' for the GitHub Pages build.
+              Getting this wrong doesn't break the landing page (which sits at
+              the root either way) but breaks every OTHER route, since the
+              browser URL would then diverge from what history push/pop
+              actually navigates to. */}
+          <Router basename={import.meta.env.BASE_URL}>
             <div className="min-h-screen bg-surface-0">
               <Header />
               <main id="main">

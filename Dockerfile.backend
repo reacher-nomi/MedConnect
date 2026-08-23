@@ -41,9 +41,11 @@ ENTRYPOINT ["/entrypoint.sh"]
 
 # 3 workers is a reasonable default for a small VPS (roughly 2*cores+1 on 1 core).
 # --timeout 60 gives file uploads room; the default 30s can cut off large records.
-CMD ["gunicorn", "MEDCONNECT.wsgi:application", \
-     "--bind", "0.0.0.0:8000", \
-     "--workers", "3", \
-     "--timeout", "60", \
-     "--access-logfile", "-", \
-     "--error-logfile", "-"]
+#
+# ${PORT:-8000}: docker-compose.prod.yml never sets PORT, so nginx's fixed
+# `server backend:8000` upstream keeps working unchanged. Render (and most
+# other PaaS Docker runtimes) assign a port at random via $PORT and route
+# external traffic to whatever the container actually bound - hardcoding 8000
+# there would make the service unreachable. Shell form is required for $PORT
+# to expand at all; exec-form CMD (a JSON array) never runs through a shell.
+CMD ["sh", "-c", "exec gunicorn MEDCONNECT.wsgi:application --bind 0.0.0.0:${PORT:-8000} --workers 3 --timeout 60 --access-logfile - --error-logfile -"]

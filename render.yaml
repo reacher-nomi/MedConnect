@@ -1,0 +1,76 @@
+# Render Blueprint - https://render.com/docs/blueprint-spec
+#
+# One-time setup: Render dashboard -> New -> Blueprint -> point at this repo.
+# Render reads this file and creates both resources below in one step. After
+# that, every push to main redeploys the web service automatically - no
+# separate CD workflow needed, unlike the SSH-based deploy.yml path.
+#
+# Fields marked `sync: false` must be filled in by hand in the Render
+# dashboard after the blueprint is created (they're either secrets Render
+# shouldn't store in this file, or values only known once the service exists,
+# like its own hostname).
+services:
+  - type: web
+    name: medconnect-backend
+    runtime: docker
+    dockerfilePath: ./Dockerfile.backend
+    dockerContext: .
+    plan: free
+    # Public, unauthenticated, always-200 - see api_csrf. Avoids a dedicated
+    # health endpoint just for this.
+    healthCheckPath: /api/csrf/
+    envVars:
+      - key: DJANGO_SECRET_KEY
+        generateValue: true
+      - key: DJANGO_DEBUG
+        value: "false"
+      # The domain Render assigns this service, e.g. medconnect-backend.onrender.com.
+      # Fill in after the service is created and its hostname is known.
+      - key: DJANGO_ALLOWED_HOSTS
+        sync: false
+      # Your GitHub Pages origin, e.g. https://<user>.github.io - no trailing
+      # slash, must include the scheme.
+      - key: CORS_ALLOWED_ORIGINS
+        sync: false
+      - key: CSRF_TRUSTED_ORIGINS
+        sync: false
+      # Required for a split frontend/backend origin - see settings.py's
+      # comment on SESSION_COOKIE_SAMESITE for why.
+      - key: SESSION_COOKIE_SAMESITE
+        value: "None"
+      - key: CSRF_COOKIE_SAMESITE
+        value: "None"
+      - key: SECURE_SSL_REDIRECT
+        value: "true"
+      - key: CONSENT_VERSION
+        value: "2026-07-01"
+      - key: DJANGO_LOG_LEVEL
+        value: "INFO"
+      # Render's managed Postgres exposes these as discrete fields (in
+      # addition to a combined connection string), which is exactly what
+      # settings.py's POSTGRES_* handling already expects - no code change
+      # needed to consume a Render database.
+      - key: POSTGRES_DB
+        fromDatabase:
+          name: medconnect-db
+          property: database
+      - key: POSTGRES_USER
+        fromDatabase:
+          name: medconnect-db
+          property: user
+      - key: POSTGRES_PASSWORD
+        fromDatabase:
+          name: medconnect-db
+          property: password
+      - key: POSTGRES_HOST
+        fromDatabase:
+          name: medconnect-db
+          property: host
+      - key: POSTGRES_PORT
+        fromDatabase:
+          name: medconnect-db
+          property: port
+
+databases:
+  - name: medconnect-db
+    plan: free

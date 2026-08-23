@@ -10,12 +10,13 @@ from django.contrib.auth.models import User
 from django.db import models, transaction
 from django.db.models import Count, Q
 from django.http import FileResponse, Http404, HttpResponse, JsonResponse
-from django.shortcuts import get_object_or_404
-from django.utils import timezone
 
 # csrf_exempt removed: CSRF protection is now enforced on every endpoint.
 # The SPA sends X-CSRFToken (see src/lib/apiClient.ts); settings.py sets
 # CSRF_COOKIE_HTTPONLY = False so JS can read the cookie.
+from django.middleware.csrf import get_token
+from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_http_methods
 
@@ -80,8 +81,14 @@ def api_csrf(request):
 
     The frontend calls this once before any unsafe request — see
     ensureCsrfCookie() in src/lib/apiClient.ts.
+
+    The token is ALSO returned in the body, not just the cookie. When frontend
+    and backend are on the same origin (the nginx setup) the cookie alone is
+    enough. When they're split across origins (e.g. GitHub Pages + Render),
+    JS can never read a cookie that belongs to a different origin — the
+    response body is the only channel that still works there.
     """
-    return JsonResponse({"success": True})
+    return JsonResponse({"success": True, "csrfToken": get_token(request)})
 
 
 # --- Login throttling ---------------------------------------------------------
@@ -2982,8 +2989,17 @@ def api_login(request):
                     except ResearcherProfile.DoesNotExist:
                         pass
 
+                # login() rotates the CSRF token for session-fixation safety, so
+                # the value the client fetched before signing in is now stale.
+                # Same cross-origin reasoning as api_csrf: the body is what
+                # actually reaches the frontend, not just the new cookie.
                 return JsonResponse(
-                    {"success": True, "message": "Login successful", "user": user_data}
+                    {
+                        "success": True,
+                        "message": "Login successful",
+                        "user": user_data,
+                        "csrfToken": get_token(request),
+                    }
                 )
             except Profile.DoesNotExist:
                 return JsonResponse({"success": False, "message": "Profile not found"}, status=400)
