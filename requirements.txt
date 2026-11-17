@@ -7,15 +7,15 @@
 # For production/Docker, install requirements-prod.txt instead — it includes
 # this file plus the server and PostgreSQL driver.
 
-Django==5.2.4
+Django==5.2.19
 django-cors-headers==4.6.0
 
 # Required by models.ImageField (Profile.profile_picture). Django raises
 # ImproperlyConfigured at migrate time without it.
-Pillow==11.0.0
+Pillow==13.0.0
 
 # Reads .env in development.
-python-dotenv==1.0.1
+python-dotenv==1.2.4
 
 # Referenced unconditionally in settings.MIDDLEWARE, so it must be present in
 # every environment. Pure Python, installs and imports fine on Windows; it just
