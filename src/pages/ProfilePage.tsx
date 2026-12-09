@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
-  Activity, AlertTriangle, Camera, Check, HeartPulse, Lock, Microscope, Phone, User,
+  Activity, AlertTriangle, Camera, Check, HeartPulse, Lock, Microscope, Phone,
 } from 'lucide-react';
 import { Button } from '../components/ui/Button';
 import { Badge } from '../components/ui/Card';

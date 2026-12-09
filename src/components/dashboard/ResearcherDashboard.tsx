@@ -1,5 +1,4 @@
 import React, { useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import {
   CalendarClock, ClipboardCheck, FlaskConical, MapPin, Plus, Search, Users,
 } from 'lucide-react';
@@ -29,7 +28,6 @@ import { formatDateTime, pluralise, relativeDay } from '../../lib/dates';
  * study". It is now the primary card.
  */
 const ResearcherDashboard: React.FC = () => {
-  const navigate = useNavigate();
   const toast = useToast();
   const { user } = useAuth();
   const { data: profile } = useProfile();

@@ -4,6 +4,7 @@ from . import (
     api_views,
     community_views,
     gdpr_views,
+    health_views,
     notification_views,
     password_views,
     researcher_views,
@@ -22,6 +23,9 @@ urlpatterns = [
     # Must be called before the first unsafe request so Django issues a
     # csrftoken cookie the SPA can read.
     path("api/csrf/", api_views.api_csrf, name="api_csrf"),
+    # Used by the CD pipeline's smoke tests and by the hosting platform's health
+    # check: reports database reachability and the running commit SHA.
+    path("api/health/", health_views.api_health, name="api_health"),
     path("api/login/", api_views.api_login, name="api_login"),
     # --- Password reset. Without these, a forgotten password locks a patient
     # out of their own medical records permanently.

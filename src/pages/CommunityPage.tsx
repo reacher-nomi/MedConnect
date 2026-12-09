@@ -1,7 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, Globe, Lock, MessageCircle, Pin, Plus, Search, Users } from 'lucide-react';
-import { useAuth } from '../contexts/AuthContext';
 import { Button } from '../components/ui/Button';
 import { Badge } from '../components/ui/Card';
 import { Dialog, ConfirmDialog } from '../components/ui/Dialog';
@@ -29,7 +28,6 @@ type Tab = 'feed' | 'members' | 'requests';
  */
 const CommunityPage: React.FC = () => {
   const { communityId } = useParams();
-  const { user } = useAuth();
   const toast = useToast();
 
   const { data: communities = [], isPending: loadingList } = useCommunities();

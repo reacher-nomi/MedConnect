@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { X, Calendar, Clock, MapPin, User, FileText, Save, Edit, Trash2 } from 'lucide-react';
+import { X, Calendar, Clock, User, FileText, Save, Edit, Trash2 } from 'lucide-react';
 import { ConfirmDialog } from '../ui/Dialog';
 
 interface Appointment {

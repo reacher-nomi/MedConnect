@@ -2,8 +2,8 @@
 #
 # One-time setup: Render dashboard -> New -> Blueprint -> point at this repo.
 # Render reads this file and creates both resources below in one step. After
-# that, every push to main redeploys the web service automatically - no
-# separate CD workflow needed, unlike the SSH-based deploy.yml path.
+# that, the CD workflow (.github/workflows/cd.yml) deploys the web service
+# through its deploy hook after CI passes and a reviewer approves.
 #
 # Fields marked `sync: false` must be filled in by hand in the Render
 # dashboard after the blueprint is created (they're either secrets Render
@@ -16,9 +16,13 @@ services:
     dockerfilePath: ./Dockerfile.backend
     dockerContext: .
     plan: free
-    # Public, unauthenticated, always-200 - see api_csrf. Avoids a dedicated
-    # health endpoint just for this.
-    healthCheckPath: /api/csrf/
+    # Deploys are triggered only by the CD pipeline (.github/workflows/cd.yml)
+    # through this service's deploy hook, after CI passes and a reviewer
+    # approves. Without this, Render would deploy every push on its own.
+    autoDeployTrigger: "off"
+    # Checks the database connection too, so a release that cannot reach
+    # PostgreSQL never receives traffic (Render keeps the old one running).
+    healthCheckPath: /api/health/
     envVars:
       - key: DJANGO_SECRET_KEY
         generateValue: true
