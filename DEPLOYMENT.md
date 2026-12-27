@@ -8,6 +8,31 @@ Two deploy paths are supported:
 
 ---
 
+## CI/CD pipeline
+
+```
+pull request / push ──> CI (ci.yml)
+                         ├─ Backend:  pre-commit (black, isort, ruff) → Django check → 80 tests + coverage
+                         ├─ Frontend: ESLint (warning cap) → TypeScript check + Vite build
+                         └─ Staging:  docker-compose.prod.yml on the runner → /api/health/ → smoke tests → tear down
+main + CI green ──> CD (cd.yml)
+                         └─ Production: manual approval → deploy exact commit → wait for its SHA on /api/health/ → smoke tests
+CD green ─────────> deploy-pages.yml (frontend to GitHub Pages, split-deploy path only)
+nightly ──────────> security.yml (dependency vulnerability audit)
+```
+
+- **Staging is ephemeral.** Every CI run starts the full production stack (PostgreSQL + gunicorn/Django + nginx) from that commit, smoke-tests it and removes it. No server needed, and it runs on pull requests too.
+- **Production needs approval.** Settings → Environments → `production` → *Required reviewers* → add yourself. The CD job then waits for you to click *Approve and deploy*.
+- **Deploy target** is picked automatically in `cd.yml`:
+  - **Render:** secret `RENDER_DEPLOY_HOOK_URL` (Render → service → Settings → Deploy Hook) + variable `PRODUCTION_URL` (e.g. `https://medconnect-backend.onrender.com`).
+  - **Own server (SSH):** secrets `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_KEY` + variables `DEPLOY_PATH` and `PRODUCTION_URL`.
+  - Neither set → CD skips with a notice instead of failing.
+- **Verification.** `/api/health/` returns `{status, database, version}`. CD waits until `version` equals the deployed commit SHA (the old release keeps answering during a deploy), then runs `scripts/smoke_test.sh`.
+- **Rollback.** Actions → CD → *Run workflow* → enter the SHA of the last good commit.
+- **Smoke tests locally:** `API_URL=http://localhost FRONTEND_URL=http://localhost scripts/smoke_test.sh`
+
+---
+
 ## Before you deploy — remaining blocker
 
 **GDPR paperwork.** The code side is done (consent record, audit log, export, deletion). The non-code side is not: lawful basis, privacy notice, a data processing agreement with your hosting provider, and a breach procedure. Health data is Art. 9 "special category" — the strictest tier. Talk to DIT's data protection officer before going live. I'm not a lawyer.
@@ -188,8 +213,8 @@ Frontend on **GitHub Pages** (free, static), backend + Postgres on **Render** (f
    - `DJANGO_ALLOWED_HOSTS` — the hostname Render assigns, e.g. `medconnect-backend.onrender.com`
    - `CORS_ALLOWED_ORIGINS` and `CSRF_TRUSTED_ORIGINS` — your GitHub Pages origin, e.g. `https://reacher-nomi.github.io` (scheme included, no trailing slash, no path)
 
-2. **Frontend (GitHub Pages):** Repo Settings → Pages → Source: **GitHub Actions** (one-time). Then Settings → Secrets and variables → Actions → Variables tab → add `VITE_API_BASE_URL` = `https://<your-render-hostname>/api`. `.github/workflows/deploy-pages.yml` picks this up automatically on the next push to `main` (it no-ops until that variable exists, same pattern as `deploy.yml` no-opping without `DEPLOY_HOST`).
+2. **Frontend (GitHub Pages):** Repo Settings → Pages → Source: **GitHub Actions** (one-time). Then Settings → Secrets and variables → Actions → Variables tab → add `VITE_API_BASE_URL` = `https://<your-render-hostname>/api`. `.github/workflows/deploy-pages.yml` picks this up automatically after the next successful CD run (it no-ops until that variable exists).
 
-3. Push to `main`. Both `render.yaml`'s web service and the Pages workflow redeploy automatically from then on — no SSH key, no server to maintain.
+3. **Connect the pipeline:** in Render → `medconnect-backend` → Settings → Deploy Hook, copy the URL. In GitHub → Settings → Secrets and variables → Actions, add secret `RENDER_DEPLOY_HOOK_URL` (that URL) and variable `PRODUCTION_URL` (`https://<your-render-hostname>`). `render.yaml` sets `autoDeployTrigger: off`, so from now on only the CD workflow deploys: push to `main` → CI → approve → Render deploys that exact commit → Pages follows.
 
 Both deploy paths can coexist in the same repo; nothing here disables the VPS path.

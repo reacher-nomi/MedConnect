@@ -23,6 +23,10 @@ export default tseslint.config(
         'warn',
         { allowConstantExport: true },
       ],
+      // Existing `any` types are tracked as technical debt: reported as
+      // warnings, not errors. CI caps the total warning count (see
+      // ci.yml, `--max-warnings`) so the debt can only shrink, never grow.
+      '@typescript-eslint/no-explicit-any': 'warn',
     },
   }
 );

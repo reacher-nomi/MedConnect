@@ -1,0 +1,139 @@
+# Continuous Delivery: production
+#
+#   CI green on main ─> [manual approval] ─> deploy ─> verify version ─> smoke test
+#
+# Starts only after the CI workflow (ci.yml) has passed on main, so code that
+# failed tests or the staging smoke test can never reach production.
+#
+# The `production` environment has a required reviewer (repo Settings >
+# Environments > production > Required reviewers). The job pauses until that
+# person clicks "Approve and deploy" in the Actions tab: continuous delivery,
+# not continuous deployment, which suits an app that stores health data.
+#
+# Rollback: Actions > CD > Run workflow, and enter the SHA of the last good
+# commit. It goes through the same approval and verification steps.
+
+name: CD
+
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: [main, master]
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 'Commit SHA to deploy (leave empty for the latest main). Use an older SHA to roll back.'
+        required: false
+        default: ''
+
+# Never run two production deploys at once, and never cancel one halfway:
+# a half-applied deploy is worse than a delayed one.
+concurrency:
+  group: production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  production:
+    name: Production - deploy & verify
+    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    environment:
+      name: production
+      url: ${{ vars.PRODUCTION_URL }}
+    env:
+      # The exact commit that passed CI (or the one chosen for a rollback).
+      DEPLOY_SHA: ${{ inputs.ref || github.event.workflow_run.head_sha || github.sha }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.DEPLOY_SHA }}
+
+      # Which target is configured decides how we deploy. With neither, the
+      # job explains what's missing and stops without a red X.
+      - name: Detect deploy target
+        id: target
+        env:
+          RENDER_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+          SSH_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          if [ -n "$RENDER_HOOK" ] && [ -n "${{ vars.PRODUCTION_URL }}" ]; then
+            echo "kind=render" >> "$GITHUB_OUTPUT"
+          elif [ -n "$SSH_HOST" ] && [ -n "${{ vars.DEPLOY_PATH }}" ] && [ -n "${{ vars.PRODUCTION_URL }}" ]; then
+            echo "kind=ssh" >> "$GITHUB_OUTPUT"
+          else
+            echo "kind=none" >> "$GITHUB_OUTPUT"
+            echo "::notice::No production target configured. Set RENDER_DEPLOY_HOOK_URL (secret) and PRODUCTION_URL (variable). See DEPLOYMENT.md."
+          fi
+
+      # --- Option A: Render (render.yaml) ------------------------------------
+      # autoDeployTrigger is off in render.yaml, so Render only deploys when
+      # this hook is called. `ref` pins the exact tested commit.
+      - name: Deploy to Render
+        if: steps.target.outputs.kind == 'render'
+        env:
+          RENDER_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: |
+          curl -fsS -X POST "${RENDER_HOOK}&ref=${DEPLOY_SHA}" > /dev/null
+          echo "Render deploy triggered for ${DEPLOY_SHA}"
+
+      # --- Option B: own server over SSH (docker-compose.prod.yml) -----------
+      - name: Deploy to server over SSH
+        if: steps.target.outputs.kind == 'ssh'
+        uses: appleboy/ssh-action@v1.0.0
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          envs: DEPLOY_SHA
+          script: |
+            set -e
+            cd ${{ vars.DEPLOY_PATH }}
+            git fetch origin
+            git checkout --detach "$DEPLOY_SHA"
+            # Only seed .env.prod from the template on the very first deploy.
+            # A bare `cp` here would clobber live secrets with CHANGE-ME
+            # placeholders on every subsequent deploy.
+            test -f .env.prod || cp .env.prod.example .env.prod
+            APP_VERSION="$DEPLOY_SHA" docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
+            docker compose -f docker-compose.prod.yml --env-file .env.prod ps
+
+      # Until the new release is live, the OLD one keeps answering with 200.
+      # So "health is ok" proves nothing; "health reports our SHA" does.
+      # Render's free tier builds slowly and cold-starts, hence the long wait.
+      - name: Wait for the new version to go live
+        if: steps.target.outputs.kind != 'none'
+        env:
+          URL: ${{ vars.PRODUCTION_URL }}
+        run: |
+          for i in $(seq 1 60); do
+            body=$(curl -s "${URL%/}/api/health/" || true)
+            if echo "$body" | grep -q "\"version\": *\"$DEPLOY_SHA\""; then
+              echo "Version $DEPLOY_SHA is live after ~$((i * 20))s"; exit 0
+            fi
+            echo "[$i/60] waiting... current: ${body:-no response}"
+            sleep 20
+          done
+          echo "::error::$DEPLOY_SHA did not go live within 20 minutes. Check the platform's deploy logs; the previous release is still serving."
+          exit 1
+
+      - name: Smoke test production
+        if: steps.target.outputs.kind != 'none'
+        env:
+          API_URL: ${{ vars.PRODUCTION_URL }}
+          EXPECTED_VERSION: ${{ env.DEPLOY_SHA }}
+        run: scripts/smoke_test.sh
+
+      - name: Deployment summary
+        if: always() && steps.target.outputs.kind != 'none'
+        run: |
+          {
+            echo "### Production deployment"
+            echo "- Commit: \`${DEPLOY_SHA}\`"
+            echo "- Target: ${{ steps.target.outputs.kind }}"
+            echo "- URL: ${{ vars.PRODUCTION_URL }}"
+            echo "- Result: ${{ job.status }}"
+          } >> "$GITHUB_STEP_SUMMARY"

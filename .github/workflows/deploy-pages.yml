@@ -2,10 +2,10 @@ name: Deploy Frontend to GitHub Pages
 
 on:
   workflow_dispatch:
-  # Same pattern as deploy.yml: only after CI passes on main/master, never
-  # racing it via a plain `push` trigger.
+  # Runs after the production backend deploy (cd.yml) succeeds, so the new
+  # frontend is never published against an older backend.
   workflow_run:
-    workflows: ["CI"]
+    workflows: ["CD"]
     types: [completed]
     branches: [main, master]
 
@@ -42,10 +42,13 @@ jobs:
             echo "configured=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         if: steps.target.outputs.configured == 'true'
+        with:
+          # The same commit the CD run just deployed to the backend.
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         if: steps.target.outputs.configured == 'true'
         with:
           node-version: '22'

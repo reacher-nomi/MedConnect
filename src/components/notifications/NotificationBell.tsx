@@ -1,11 +1,9 @@
 import React, { useState } from 'react';
 import { Bell } from 'lucide-react';
 import { useNotifications } from '../../features/notifications/queries';
-import { useAuth } from '../../contexts/AuthContext';
 import NotificationCenter from './NotificationCenter';
 
 const NotificationBell: React.FC = () => {
-  const { user } = useAuth();
   // Aggregated feed: contact requests, community join requests you moderate,
   // and study applicants. Reading only contact requests is what left a
   // moderator's bell empty while people waited to join their community.
