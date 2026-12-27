@@ -86,7 +86,7 @@ export async function register(data: RegisterData): Promise<void> {
     last_name: data.lastName,
     // NOTE: `username` is deliberately NOT sent. It used to be generated in the
     // browser as `${emailPrefix}${Date.now()}`, which is why the database is
-    // full of names like `testnomi1774782829724`. Uniqueness is the database's
+    // full of names like `testuser1774782829724`. Uniqueness is the database's
     // job — the backend should derive the username (and must, for this to work).
   };
 

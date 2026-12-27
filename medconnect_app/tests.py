@@ -126,9 +126,9 @@ class AuthenticationTests(TestCase):
     def test_username_is_generated_server_side_and_is_unique(self):
         c1, c2 = Client(), Client()
         register(c1, "nouman@example.com", "patient")
-        register(c2, "nouman@other.org", "researcher")
+        register(c2, "nouman@example.org", "researcher")
         self.assertEqual(User.objects.get(email="nouman@example.com").username, "nouman")
-        self.assertEqual(User.objects.get(email="nouman@other.org").username, "nouman2")
+        self.assertEqual(User.objects.get(email="nouman@example.org").username, "nouman2")
 
 
 class CsrfTests(TestCase):

@@ -33,13 +33,11 @@ nightly ──────────> security.yml (dependency vulnerability a
 
 ---
 
-## Before you deploy — remaining blocker
+## Before you deploy with real patient data
 
-**GDPR paperwork.** The code side is done (consent record, audit log, export, deletion). The non-code side is not: lawful basis, privacy notice, a data processing agreement with your hosting provider, and a breach procedure. Health data is Art. 9 "special category" — the strictest tier. Talk to DIT's data protection officer before going live. I'm not a lawyer.
+**GDPR paperwork.** The code side is in place (consent record, audit log, data export, account deletion). The organisational side is not: a lawful basis, a privacy notice, a data processing agreement with the hosting provider, and a breach procedure. Health data is GDPR Art. 9 "special category" data, so these must be settled with a data protection officer before any real patient data is stored. Until then, use demo data only.
 
-Resolved:
-- ~~Repo history contained real patient data~~ — isolated to the vestigial `master` branch (a single disconnected "Initial Commit", never an ancestor of `main`). Remove it with `git push origin --delete master`. If the repo was ever public before that, treat any accounts in that dump as compromised and force a password reset regardless of the branch deletion.
-- ~~`/media/` served without authentication~~ — every request now routes through `api_serve_media`, which checks ownership before nginx serves the bytes via `X-Accel-Redirect`. See `docker/nginx.conf` and `medconnect_app/api_views.py`.
+Media files (`/media/`) are never served directly: every request goes through `api_serve_media`, which checks ownership before nginx returns the file via `X-Accel-Redirect` (see `docker/nginx.conf` and `medconnect_app/api_views.py`).
 
 ---
 
@@ -155,7 +153,7 @@ Checked against a fresh database on the current code:
 
 | Check | Result |
 |---|---|
-| `manage.py test medconnect_app` | 23 passed |
+| `manage.py test medconnect_app` | 80 passed |
 | `tsc --noEmit` | clean |
 | `vite build` | 1662 modules, clean |
 | `manage.py check --deploy` | only the two HSTS options left deliberately opt-in |
@@ -192,7 +190,7 @@ Single origin means session cookies are first-party and CSRF works with no CORS 
 
 - Notifications poll every 60s rather than using WebSockets
 - Patient search returns clinical detail to any authenticated researcher; the design doc proposes de-identified candidates gated behind an accepted contact request
-- No rate limiting on login — consider `django-axes` before launch
+- Login throttling is in-process (per IP and per account, 5-minute lockout); a multi-instance deployment would need a shared cache or `django-axes`
 - No error reporting service wired up; `ErrorBoundary` currently only logs to console
 
 ---

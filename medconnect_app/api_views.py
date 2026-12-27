@@ -320,7 +320,7 @@ def generate_unique_username(email):
     """Derive a unique username from an email address.
 
     This used to happen in the browser as `${emailPrefix}${Date.now()}`, which
-    is why existing rows look like `testnomi1774782829724`. Uniqueness is a
+    is why existing rows look like `testuser1774782829724`. Uniqueness is a
     database concern, not a UI concern — the client cannot see what already
     exists, so it can only guess. Here we can actually check.
 

@@ -1,5 +1,7 @@
 # MedConnect
 
+[![CI](https://github.com/reacher-nomi/MedConnect/actions/workflows/ci.yml/badge.svg)](https://github.com/reacher-nomi/MedConnect/actions/workflows/ci.yml)
+
 A healthcare platform connecting patients and researchers: patient/researcher profiles, study discovery and participation, EHR-style records, appointments, and community features.
 
 **Stack:** Django 5.2 (JSON API) · React 18 + TypeScript + Vite · PostgreSQL 16 · nginx · Docker
@@ -55,7 +57,7 @@ python manage.py test medconnect_app
 
 ## Deployment
 
-See **[DEPLOYMENT.md](DEPLOYMENT.md)** — Docker Compose, PostgreSQL, HTTPS, backups, and the blockers to clear first.
+See **[DEPLOYMENT.md](DEPLOYMENT.md)** for the CI/CD pipeline, Docker Compose, PostgreSQL, HTTPS and backups.
 
 ```bash
 docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
@@ -71,7 +73,7 @@ docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
 │   ├── gdpr_views.py        #   data-subject rights (export, delete, access log)
 │   ├── audit.py             #   access trail for patient data
 │   ├── models.py
-│   └── tests.py             #   23 security-focused tests
+│   └── tests.py             #   security and regression tests
 ├── src/                     # React SPA
 │   ├── lib/apiClient.ts     #   the ONLY place fetch() is called
 │   ├── features/            #   auth, profile, ehr, studies, appointments,
@@ -101,11 +103,10 @@ Only `api.ts` may call `apiClient`; only hooks may call `api.ts`; components onl
 
 ## Security status
 
-Fixed: unauthenticated patient-data search, a debug endpoint leaking all emails, hardcoded `SECRET_KEY`, `DEBUG=True`, CSRF disabled on all endpoints, plaintext passwords in logs, client-side username generation, a logout that didn't end the session, unauthenticated `/media/` file access, unrestricted upload file types, raw exception text leaking to API clients.
+Fixed: unauthenticated patient-data search, a debug endpoint leaking all emails, hardcoded `SECRET_KEY`, `DEBUG=True`, CSRF disabled on all endpoints, plaintext passwords in logs, client-side username generation, a logout that didn't end the session, unauthenticated `/media/` file access, unrestricted upload file types, raw exception text leaking to API clients, unlimited login attempts (now throttled per IP and per account).
 
 Outstanding — see [DEPLOYMENT.md](DEPLOYMENT.md#known-gaps):
 
-- No login rate limiting
 - Patient search returns clinical detail rather than de-identified candidates
 
 ## Disclaimer
