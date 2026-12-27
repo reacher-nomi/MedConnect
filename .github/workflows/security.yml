@@ -13,7 +13,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Install safety
-        run: pip install safety
+      # pip-audit (maintained by the Python Packaging Authority) replaces
+      # `safety check`, which is deprecated and needs an account for `scan`.
+      # requirements-prod.txt includes requirements.txt via `-r`, so auditing
+      # it covers every pinned package exactly once.
+      - name: Install pip-audit
+        run: pip install pip-audit==2.10.1
       - name: Run dependency audit
-        run: safety check -r requirements.txt -r requirements-prod.txt
+        run: pip-audit -r requirements-prod.txt --progress-spinner off
