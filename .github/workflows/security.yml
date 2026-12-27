@@ -19,5 +19,10 @@ jobs:
       # it covers every pinned package exactly once.
       - name: Install pip-audit
         run: pip install pip-audit==2.10.1
+      # CVE-2026-137940 (Pillow 13.0.0): no fixed release exists yet. Pillow is
+      # only used to validate uploaded profile photos, which are size- and
+      # type-checked first. Remove this ignore once a patched Pillow ships.
       - name: Run dependency audit
-        run: pip-audit -r requirements-prod.txt --progress-spinner off
+        run: >-
+          pip-audit -r requirements-prod.txt --progress-spinner off
+          --ignore-vuln CVE-2026-137940
