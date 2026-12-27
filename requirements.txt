@@ -7,7 +7,7 @@
 # For production/Docker, install requirements-prod.txt instead — it includes
 # this file plus the server and PostgreSQL driver.
 
-Django==5.2.19
+Django==5.2.20
 django-cors-headers==4.6.0
 
 # Required by models.ImageField (Profile.profile_picture). Django raises
