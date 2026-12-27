@@ -78,3 +78,7 @@ services:
 databases:
   - name: medconnect-db
     plan: free
+    # Empty allow list = no connections from the public internet. The backend
+    # still reaches the database over Render's private network, so nothing
+    # else needs to change. Health data should never sit on a public port.
+    ipAllowList: []
