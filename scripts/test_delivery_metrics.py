@@ -29,8 +29,20 @@ def run(name, conclusion, created, finished, committed=None, branch="main"):
 class ComputeTests(unittest.TestCase):
     def test_counts_deploys_lead_time_and_failure_rate(self):
         runs = [
-            run("CD", "success", "2027-01-10T10:00:00Z", "2027-01-10T12:00:00Z", "2027-01-10T10:00:00Z"),
-            run("CD", "success", "2027-01-20T10:00:00Z", "2027-01-20T14:00:00Z", "2027-01-20T10:00:00Z"),
+            run(
+                "CD",
+                "success",
+                "2027-01-10T10:00:00Z",
+                "2027-01-10T12:00:00Z",
+                "2027-01-10T10:00:00Z",
+            ),
+            run(
+                "CD",
+                "success",
+                "2027-01-20T10:00:00Z",
+                "2027-01-20T14:00:00Z",
+                "2027-01-20T10:00:00Z",
+            ),
             run("CD", "failure", "2027-01-21T10:00:00Z", "2027-01-21T10:10:00Z"),
             run("CD", "skipped", "2027-01-22T10:00:00Z", "2027-01-22T10:00:10Z"),
         ]

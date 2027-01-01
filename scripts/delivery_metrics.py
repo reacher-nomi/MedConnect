@@ -79,7 +79,8 @@ def fmt_hours(value: float | None) -> str:
 def compute(runs: list[dict], days: int, now: datetime) -> dict:
     since = now - timedelta(days=days)
     runs = [
-        r for r in runs
+        r
+        for r in runs
         if r.get("head_branch") == "main"
         and r.get("status") == "completed"
         and parse_time(r["created_at"]) >= since
@@ -128,17 +129,19 @@ def compute(runs: list[dict], days: int, now: datetime) -> dict:
 
 def to_markdown(m: dict) -> str:
     cfr = "n/a" if m["change_failure_rate"] is None else f"{m['change_failure_rate']:.0%}"
-    return "\n".join([
-        f"## Delivery metrics (last {m['days']} days)",
-        "",
-        "| DORA metric | Value | Based on |",
-        "| --- | --- | --- |",
-        f"| Deployment frequency | {m['deploys_per_week']:.1f} per week | {m['deployments']} successful CD runs |",
-        f"| Lead time for changes (median) | {fmt_hours(m['lead_time_median_h'])} | commit → production, incl. approval wait |",
-        f"| Change failure rate | {cfr} | {m['failed_deployments']} failed of {m['deployments'] + m['failed_deployments']} CD runs |",
-        f"| Time to restore (median) | {fmt_hours(m['time_to_restore_median_h'])} | {m['restores']} {'recovery' if m['restores'] == 1 else 'recoveries'} of CI/CD on main |",
-        "",
-    ])
+    return "\n".join(
+        [
+            f"## Delivery metrics (last {m['days']} days)",
+            "",
+            "| DORA metric | Value | Based on |",
+            "| --- | --- | --- |",
+            f"| Deployment frequency | {m['deploys_per_week']:.1f} per week | {m['deployments']} successful CD runs |",
+            f"| Lead time for changes (median) | {fmt_hours(m['lead_time_median_h'])} | commit → production, incl. approval wait |",
+            f"| Change failure rate | {cfr} | {m['failed_deployments']} failed of {m['deployments'] + m['failed_deployments']} CD runs |",
+            f"| Time to restore (median) | {fmt_hours(m['time_to_restore_median_h'])} | {m['restores']} {'recovery' if m['restores'] == 1 else 'recoveries'} of CI/CD on main |",
+            "",
+        ]
+    )
 
 
 def main() -> int:
@@ -157,7 +160,9 @@ def main() -> int:
     else:
         token = os.environ.get("GITHUB_TOKEN")
         if not (args.repo and token):
-            print("Set GITHUB_TOKEN and pass --repo owner/name (or use --runs-file).", file=sys.stderr)
+            print(
+                "Set GITHUB_TOKEN and pass --repo owner/name (or use --runs-file).", file=sys.stderr
+            )
             return 2
         runs = fetch_runs(args.repo, token, now - timedelta(days=args.days))
 
