@@ -1,0 +1,33 @@
+# Delivery metrics: the four DORA measures computed from this repo's own
+# GitHub Actions history (see scripts/delivery_metrics.py). Runs every Monday
+# and on demand; the table appears in the run's summary page.
+name: Delivery metrics
+
+on:
+  schedule:
+    - cron: '17 6 * * 1'
+  workflow_dispatch:
+    inputs:
+      days:
+        description: 'How many days back to measure'
+        default: '30'
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  metrics:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Test the metrics script
+        run: python3 -m unittest discover -s scripts -p "test_*.py"
+      - name: Compute DORA metrics
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DAYS: ${{ inputs.days || '30' }}
+        run: python3 scripts/delivery_metrics.py --repo "$GITHUB_REPOSITORY" --days "$DAYS"
