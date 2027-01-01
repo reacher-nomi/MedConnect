@@ -200,10 +200,23 @@ jobs:
           fi
           echo "STABLE_BACKEND_IMAGE=$STABLE" >> .env.staging
           $COMPOSE_CANARY up -d backend-stable canary-router
+          # Wait until BOTH versions answer on their own. Checking only the
+          # router is not enough: it answers as soon as one pool is up, and a
+          # stable container still booting then shows up as errors and a
+          # false ROLLBACK (seen on main, 1 Jan 2027).
+          health='import urllib.request as u; u.urlopen(u.Request("http://localhost:8000/api/health/", headers={"Host": "localhost"}), timeout=3)'
+          ready=""
           for i in $(seq 1 40); do
-            curl -fs http://localhost:8081/api/health/ > /dev/null && break
+            if $COMPOSE_CANARY exec -T backend-stable python -c "$health" 2>/dev/null \
+              && $COMPOSE_CANARY exec -T backend python -c "$health" 2>/dev/null; then
+              ready=yes; break
+            fi
             sleep 3
           done
+          if [ -z "$ready" ]; then
+            echo "::error::Stable or canary backend did not become healthy within 2 minutes"
+            exit 1
+          fi
           ROUTER_URL=http://localhost:8081 CANARY_VERSION=${{ github.sha }} scripts/canary_check.sh
 
       # Build once, deploy that image: the images that just passed the smoke
