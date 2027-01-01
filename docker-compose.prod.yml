@@ -24,7 +24,7 @@ services:
     # Reach it with: docker compose exec db psql -U $POSTGRES_USER -d $POSTGRES_DB
 
   backend:
-    # CI sets BACKEND_IMAGE to ghcr.io/<owner>/medconnect-backend:<sha>, so the
+    # CI sets BACKEND_IMAGE to ghcr.io/<owner>/medconnect/backend:<sha>, so the
     # image that passes the staging smoke test is the one pushed to the registry.
     image: ${BACKEND_IMAGE:-medconnect-backend:local}
     build:
