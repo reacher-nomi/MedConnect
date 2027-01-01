@@ -19,6 +19,7 @@ all writes to clinical records. Do NOT log the data itself — an audit log full
 of medical details is just a second copy of the thing you are protecting.
 """
 
+import ipaddress
 import logging
 
 logger = logging.getLogger("medconnect.audit")
@@ -53,6 +54,13 @@ def record_access(request, *, action, resource, resource_id=None, subject_id=Non
     # X-Forwarded-For is set by nginx; take the first hop (the real client).
     forwarded = request.META.get("HTTP_X_FORWARDED_FOR", "")
     ip = forwarded.split(",")[0].strip() if forwarded else request.META.get("REMOTE_ADDR")
+    # The header is client-controlled. PostgreSQL's inet column rejects
+    # anything that is not an IP, and that error would also break the rest of
+    # the request's transaction, so store None for a malformed value.
+    try:
+        ip = str(ipaddress.ip_address(ip)) if ip else None
+    except ValueError:
+        ip = None
 
     try:
         AccessLog.objects.create(

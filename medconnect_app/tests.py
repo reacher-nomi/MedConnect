@@ -1103,4 +1103,5 @@ class AuditLogInjectionTests(TestCase):
         line = logs.records[-1].getMessage()
         self.assertNotIn("\n", line)
         self.assertNotIn("\r", line)
-        self.assertEqual(AccessLog.objects.count(), 1)
+        # The malformed address is not stored (PostgreSQL would reject it).
+        self.assertIsNone(AccessLog.objects.get().ip_address)
