@@ -95,7 +95,8 @@ jobs:
       packages: write
     env:
       COMPOSE: docker compose -p medconnect-staging -f docker-compose.prod.yml --env-file .env.staging
-      REGISTRY: ghcr.io/${{ github.repository_owner }}
+      # Images live under one namespace: ghcr.io/<owner>/medconnect/{backend,frontend}.
+      REGISTRY: ghcr.io/${{ github.repository_owner }}/medconnect
     steps:
       - uses: actions/checkout@v5
 
@@ -113,8 +114,8 @@ jobs:
             echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)"
             echo "HTTP_PORT=8080"
             echo "APP_VERSION=${{ github.sha }}"
-            echo "BACKEND_IMAGE=${REGISTRY}/medconnect-backend:${{ github.sha }}"
-            echo "FRONTEND_IMAGE=${REGISTRY}/medconnect-frontend:${{ github.sha }}"
+            echo "BACKEND_IMAGE=${REGISTRY}/backend:${{ github.sha }}"
+            echo "FRONTEND_IMAGE=${REGISTRY}/frontend:${{ github.sha }}"
           } > .env.staging
 
       - name: Build images and start the stack
@@ -144,15 +145,15 @@ jobs:
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
           echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
-          for name in medconnect-backend medconnect-frontend; do
+          for name in backend frontend; do
             docker tag "${REGISTRY}/${name}:${{ github.sha }}" "${REGISTRY}/${name}:main"
             docker push "${REGISTRY}/${name}:${{ github.sha }}"
             docker push "${REGISTRY}/${name}:main"
           done
           {
             echo "### Published images"
-            echo "- \`${REGISTRY}/medconnect-backend:${{ github.sha }}\`"
-            echo "- \`${REGISTRY}/medconnect-frontend:${{ github.sha }}\`"
+            echo "- \`${REGISTRY}/backend:${{ github.sha }}\`"
+            echo "- \`${REGISTRY}/frontend:${{ github.sha }}\`"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Show container logs on failure
