@@ -1,0 +1,10 @@
+# Every change is reviewed by the maintainer. Pipeline, deployment and
+# security-sensitive files are listed separately so that stays true even if
+# more owners are added for application code later.
+*                      @reacher-nomi
+/.github/              @reacher-nomi
+/render.yaml           @reacher-nomi
+/docker-compose*.yml   @reacher-nomi
+/Dockerfile.*          @reacher-nomi
+/medconnect_app/audit.py        @reacher-nomi
+/medconnect_app/gdpr_views.py   @reacher-nomi
