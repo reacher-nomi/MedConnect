@@ -23,7 +23,20 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client, TestCase, override_settings
 from django.utils import timezone
 
-from .models import AccessLog, Allergy, Appointment, Immunization, Profile
+from .models import (
+    AccessLog,
+    Allergy,
+    Appointment,
+    Community,
+    CommunityMembership,
+    CommunityPost,
+    Immunization,
+    PostComment,
+    PostLike,
+    Profile,
+    ResearchStudy,
+    StudyParticipation,
+)
 
 
 def register(client, email, role, password="CorrectHorse9"):
@@ -1105,3 +1118,108 @@ class AuditLogInjectionTests(TestCase):
         self.assertNotIn("\r", line)
         # The malformed address is not stored (PostgreSQL would reject it).
         self.assertIsNone(AccessLog.objects.get().ip_address)
+
+
+class ChangedIdTests(TestCase):
+    """Guessing or changing an id in the URL or body must not reach other users' data."""
+
+    def setUp(self):
+        cache.clear()
+        self.owner, self.outsider = Client(), Client()
+        register(self.owner, "owner@example.com", "patient")
+        register(self.outsider, "outsider@example.com", "patient")
+        self.owner_profile = Profile.objects.get(user__email="owner@example.com")
+        group = Community.objects.create(
+            name="Private group",
+            description="Safe space",
+            category="Cancer Support",
+            is_private=True,
+            created_by=self.owner_profile,
+        )
+        CommunityMembership.objects.create(
+            community=group, member=self.owner_profile, status="active", is_moderator=True
+        )
+        self.post = CommunityPost.objects.create(
+            community=group, author=self.owner_profile, content="Only for members"
+        )
+
+    def test_non_member_cannot_comment_on_a_private_post(self):
+        r = self.outsider.post(
+            f"/api/posts/{self.post.id}/comments/",
+            data=json.dumps({"content": "hello"}),
+            content_type="application/json",
+        )
+        self.assertEqual(r.status_code, 404)
+        self.assertEqual(PostComment.objects.count(), 0)
+
+    def test_non_member_cannot_like_or_unlike_a_private_post(self):
+        self.assertEqual(self.outsider.post(f"/api/posts/{self.post.id}/like/").status_code, 404)
+        self.assertEqual(
+            self.outsider.delete(f"/api/posts/{self.post.id}/unlike/").status_code, 404
+        )
+        self.assertEqual(PostLike.objects.count(), 0)
+
+    def test_member_can_still_comment_and_like(self):
+        r = self.owner.post(
+            f"/api/posts/{self.post.id}/comments/",
+            data=json.dumps({"content": "hello"}),
+            content_type="application/json",
+        )
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(self.owner.post(f"/api/posts/{self.post.id}/like/").status_code, 200)
+
+
+class StudyAppointmentScopeTests(TestCase):
+    """A researcher may only book appointments for patients in their own study."""
+
+    def setUp(self):
+        cache.clear()
+        self.researcher = Client()
+        register(self.researcher, "res@example.com", "researcher")
+        register(Client(), "in@example.com", "patient")
+        register(Client(), "out@example.com", "patient")
+        researcher = Profile.objects.get(user__email="res@example.com")
+        self.in_study = Profile.objects.get(user__email="in@example.com")
+        self.not_in_study = Profile.objects.get(user__email="out@example.com")
+        today = timezone.now().date()
+        self.study = ResearchStudy.objects.create(
+            title="Trial",
+            description="d",
+            sponsor="DIT",
+            location="Pfarrkirchen",
+            eligibility_criteria="adults",
+            primary_endpoint="safety",
+            estimated_enrollment=10,
+            start_date=today,
+            estimated_completion_date=today + timedelta(days=90),
+            contact_name="Dr Res",
+            contact_email="res@example.com",
+            contact_phone="+49123",
+            created_by=researcher,
+        )
+        StudyParticipation.objects.create(
+            patient=self.in_study, study=self.study, status="enrolled"
+        )
+
+    def _book(self, patient):
+        return self.researcher.post(
+            f"/api/studies/{self.study.id}/appointments/create/",
+            data=json.dumps(
+                {
+                    "patient_id": patient.id,
+                    "appointment_date": (timezone.now() + timedelta(days=3)).isoformat(),
+                    "doctor_name": "Dr Res",
+                }
+            ),
+            content_type="application/json",
+        )
+
+    def test_cannot_book_a_patient_outside_the_study(self):
+        r = self._book(self.not_in_study)
+        self.assertEqual(r.status_code, 404)
+        self.assertFalse(Appointment.objects.filter(patient=self.not_in_study).exists())
+
+    def test_can_book_an_enrolled_patient(self):
+        r = self._book(self.in_study)
+        self.assertEqual(r.status_code, 200)
+        self.assertTrue(Appointment.objects.filter(patient=self.in_study).exists())

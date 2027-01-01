@@ -839,7 +839,12 @@ def api_like_post(request, post_id):
     """API endpoint to like a post"""
     try:
         user_profile = request.user.profile
-        post = CommunityPost.objects.get(id=post_id)
+        post = CommunityPost.objects.select_related("community").get(id=post_id)
+        # Same visibility rule as reading the feed: a private group's posts
+        # are off limits to non-members, so they cannot like or comment on
+        # them by guessing a post id either.
+        if not post.community.can_view_posts(user_profile):
+            return JsonResponse({"success": False, "message": "Post not found"}, status=404)
 
         # Check if already liked
         if PostLike.objects.filter(post=post, user=user_profile).exists():
@@ -874,7 +879,12 @@ def api_unlike_post(request, post_id):
     """API endpoint to unlike a post"""
     try:
         user_profile = request.user.profile
-        post = CommunityPost.objects.get(id=post_id)
+        post = CommunityPost.objects.select_related("community").get(id=post_id)
+        # Same visibility rule as reading the feed: a private group's posts
+        # are off limits to non-members, so they cannot like or comment on
+        # them by guessing a post id either.
+        if not post.community.can_view_posts(user_profile):
+            return JsonResponse({"success": False, "message": "Post not found"}, status=404)
 
         # Check if liked
         like = PostLike.objects.filter(post=post, user=user_profile).first()
@@ -906,7 +916,12 @@ def api_add_comment(request, post_id):
     try:
         data = json.loads(request.body)
         user_profile = request.user.profile
-        post = CommunityPost.objects.get(id=post_id)
+        post = CommunityPost.objects.select_related("community").get(id=post_id)
+        # Same visibility rule as reading the feed: a private group's posts
+        # are off limits to non-members, so they cannot like or comment on
+        # them by guessing a post id either.
+        if not post.community.can_view_posts(user_profile):
+            return JsonResponse({"success": False, "message": "Post not found"}, status=404)
 
         comment = PostComment.objects.create(
             post=post, author=user_profile, content=data.get("content", "")
@@ -1287,6 +1302,10 @@ def api_study_appointments(request, study_id):
         return JsonResponse({"success": False, "message": _safe_error_message(e)}, status=500)
 
 
+# Participation states in which a researcher may book study visits.
+ACTIVE_PARTICIPATION_STATUSES = ("applied", "screening", "enrolled")
+
+
 @require_auth
 @require_http_methods(["POST"])
 def api_create_study_appointment(request, study_id):
@@ -1306,10 +1325,24 @@ def api_create_study_appointment(request, study_id):
             )
 
         patient_id = data.get("patient_id")
-        try:
-            patient_profile = Profile.objects.get(id=patient_id, role="patient")
-        except Profile.DoesNotExist:
-            return JsonResponse({"success": False, "message": "Patient not found"}, status=404)
+        # Only patients taking part in THIS study can be booked. Without this
+        # check a researcher could put an appointment into any patient's
+        # calendar by sending their profile id. Same 404 either way, so the
+        # response does not reveal whether that patient exists.
+        participation = (
+            StudyParticipation.objects.select_related("patient")
+            .filter(
+                study=study,
+                patient_id=patient_id,
+                status__in=ACTIVE_PARTICIPATION_STATUSES,
+            )
+            .first()
+        )
+        if participation is None:
+            return JsonResponse(
+                {"success": False, "message": "Patient not found in this study"}, status=404
+            )
+        patient_profile = participation.patient
 
         appointment_date = datetime.fromisoformat(
             data.get("appointment_date").replace("Z", "+00:00")
