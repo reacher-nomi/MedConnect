@@ -29,6 +29,9 @@ PY
 echo "==> Applying database migrations"
 python manage.py migrate --noinput
 
+echo "==> Creating the cache table (rate-limit counters) if missing"
+python manage.py createcachetable
+
 echo "==> Collecting static files"
 python manage.py collectstatic --noinput --clear
 

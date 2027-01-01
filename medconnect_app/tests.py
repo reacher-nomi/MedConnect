@@ -1116,8 +1116,87 @@ class AuditLogInjectionTests(TestCase):
         line = logs.records[-1].getMessage()
         self.assertNotIn("\n", line)
         self.assertNotIn("\r", line)
-        # The malformed address is not stored (PostgreSQL would reject it).
-        self.assertIsNone(AccessLog.objects.get().ip_address)
+        # The forged value is not stored; the real connecting address is.
+        self.assertEqual(AccessLog.objects.get().ip_address, "127.0.0.1")
+
+
+class ClientIpTests(TestCase):
+    """The browser controls the start of X-Forwarded-For, so it must not be trusted."""
+
+    def _ip(self, **meta):
+        from django.test import RequestFactory
+
+        from .client_ip import client_ip
+
+        return client_ip(RequestFactory().get("/", **meta))
+
+    def test_uses_the_entry_added_by_our_proxy_not_the_forged_one(self):
+        # Client sent "6.6.6.6"; nginx appended the address it really saw.
+        self.assertEqual(self._ip(HTTP_X_FORWARDED_FOR="6.6.6.6, 203.0.113.9"), "203.0.113.9")
+
+    @override_settings(CLIENT_IP_HEADER="HTTP_TRUE_CLIENT_IP")
+    def test_prefers_the_configured_header_on_render(self):
+        ip = self._ip(HTTP_TRUE_CLIENT_IP="198.51.100.7", HTTP_X_FORWARDED_FOR="6.6.6.6, 10.0.0.1")
+        self.assertEqual(ip, "198.51.100.7")
+
+    def test_falls_back_to_the_socket_address(self):
+        self.assertEqual(self._ip(HTTP_X_FORWARDED_FOR="not-an-ip"), "127.0.0.1")
+
+
+@override_settings(RATELIMIT_ENABLED=True)
+class RateLimitTests(TestCase):
+    def setUp(self):
+        cache.clear()
+
+    def test_sixth_registration_from_one_ip_in_an_hour_is_refused(self):
+        statuses = [
+            register(Client(), f"user{i}@example.com", "patient").status_code for i in range(6)
+        ]
+        self.assertEqual(statuses[:5], [200] * 5)
+        self.assertEqual(statuses[5], 429)
+
+    def test_refused_response_says_when_to_retry(self):
+        for i in range(5):
+            register(Client(), f"user{i}@example.com", "patient")
+        r = register(Client(), "extra@example.com", "patient")
+        self.assertEqual(r.status_code, 429)
+        self.assertGreater(int(r["Retry-After"]), 0)
+
+    def test_a_forged_forwarded_for_does_not_reset_the_count(self):
+        """Each attempt claims a new IP; the count must still add up."""
+        statuses = [
+            register(
+                Client(HTTP_X_FORWARDED_FOR=f"10.0.0.{i}, 203.0.113.9"),
+                f"user{i}@example.com",
+                "patient",
+            ).status_code
+            for i in range(6)
+        ]
+        self.assertEqual(statuses[5], 429)
+
+    def test_signed_in_users_are_counted_separately(self):
+        a, b = Client(), Client()
+        register(a, "a@example.com", "patient")
+        register(b, "b@example.com", "patient")
+        for _ in range(60):
+            a.post("/api/appointments/create/", data="{}", content_type="application/json")
+        self.assertEqual(
+            a.post(
+                "/api/appointments/create/", data="{}", content_type="application/json"
+            ).status_code,
+            429,
+        )
+        self.assertNotEqual(
+            b.post(
+                "/api/appointments/create/", data="{}", content_type="application/json"
+            ).status_code,
+            429,
+        )
+
+    def test_health_check_is_never_limited(self):
+        c = Client()
+        codes = {c.get("/api/health/").status_code for _ in range(350)}
+        self.assertNotIn(429, codes)
 
 
 class ChangedIdTests(TestCase):

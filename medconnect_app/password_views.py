@@ -33,6 +33,7 @@ from django.views.decorators.http import require_http_methods
 
 from .api_views import normalize_email, require_auth, validate_credentials
 from .audit import record_access
+from .client_ip import client_ip
 
 User = get_user_model()
 token_generator = PasswordResetTokenGenerator()
@@ -42,8 +43,7 @@ RESET_WINDOW_SECONDS = 900  # 15 minutes
 
 
 def _throttle_key(email, request):
-    forwarded = request.META.get("HTTP_X_FORWARDED_FOR", "")
-    ip = forwarded.split(",")[0].strip() if forwarded else request.META.get("REMOTE_ADDR", "")
+    ip = client_ip(request) or ""
     return f"pwreset:{email}:{ip}"
 
 

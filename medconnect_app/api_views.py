@@ -21,6 +21,7 @@ from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_http_methods
 
 from .audit import record_access
+from .client_ip import client_ip
 from .models import (
     Allergy,
     Appointment,
@@ -221,8 +222,7 @@ def _validate_document_upload(upload):
 def _login_cache_key(request, identifier):
     from django.core.cache import cache  # noqa: F401  (imported for clarity)
 
-    forwarded = request.META.get("HTTP_X_FORWARDED_FOR", "")
-    ip = forwarded.split(",")[0].strip() if forwarded else request.META.get("REMOTE_ADDR", "")
+    ip = client_ip(request) or ""
     return f'login-fail:{(identifier or "").lower()}:{ip}'
 
 
