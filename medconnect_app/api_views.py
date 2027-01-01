@@ -2101,8 +2101,10 @@ def api_create_immunization(request):
         )
     except json.JSONDecodeError:
         return JsonResponse({"success": False, "message": "Invalid JSON data"}, status=400)
-    except ValueError as e:
-        return JsonResponse({"success": False, "message": f"Invalid date format: {e}"}, status=400)
+    except ValueError:
+        return JsonResponse(
+            {"success": False, "message": "Invalid date format, expected YYYY-MM-DD"}, status=400
+        )
     except Exception as e:
         return JsonResponse({"success": False, "message": _safe_error_message(e)}, status=500)
 
@@ -2165,8 +2167,10 @@ def api_create_allergy(request):
         )
     except json.JSONDecodeError:
         return JsonResponse({"success": False, "message": "Invalid JSON data"}, status=400)
-    except ValueError as e:
-        return JsonResponse({"success": False, "message": f"Invalid date format: {e}"}, status=400)
+    except ValueError:
+        return JsonResponse(
+            {"success": False, "message": "Invalid date format, expected YYYY-MM-DD"}, status=400
+        )
     except Exception as e:
         return JsonResponse({"success": False, "message": _safe_error_message(e)}, status=500)
 
