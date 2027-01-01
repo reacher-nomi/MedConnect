@@ -1,0 +1,40 @@
+name: User story
+description: A piece of value for a user, small enough to finish in one sprint
+title: "[Story] "
+labels: ["story"]
+body:
+  - type: input
+    id: role
+    attributes:
+      label: As a
+      placeholder: patient / researcher / developer / operator
+    validations:
+      required: true
+  - type: input
+    id: goal
+    attributes:
+      label: I want
+    validations:
+      required: true
+  - type: input
+    id: benefit
+    attributes:
+      label: So that
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: Testable statements. Each one should become a test or a pipeline check.
+      placeholder: |
+        - [ ] Given ..., when ..., then ...
+    validations:
+      required: true
+  - type: dropdown
+    id: points
+    attributes:
+      label: Story points
+      options: ["1", "2", "3", "5", "8"]
+    validations:
+      required: true
