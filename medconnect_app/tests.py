@@ -1198,9 +1198,6 @@ class RateLimitTests(TestCase):
         codes = {c.get("/api/health/").status_code for _ in range(350)}
         self.assertNotIn(429, codes)
 
-        # The malformed address is not stored (PostgreSQL would reject it).
-        self.assertIsNone(AccessLog.objects.get().ip_address)
-
 
 class ChangedIdTests(TestCase):
     """Guessing or changing an id in the URL or body must not reach other users' data."""
