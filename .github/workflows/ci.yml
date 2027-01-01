@@ -1,7 +1,7 @@
 # Continuous Integration
 #
 #   backend  ─┐
-#   frontend ─┼─> staging (production-like stack + smoke tests) ─> publish images (main only)
+#   frontend ─┼─> staging (production-like stack + smoke tests + canary) ─> publish images (main only)
 #   audit    ─┘
 #
 # Runs on every pull request and every push to main. A pull request can only
@@ -138,6 +138,7 @@ jobs:
       packages: write
     env:
       COMPOSE: docker compose -p medconnect-staging -f docker-compose.prod.yml --env-file .env.staging
+      COMPOSE_CANARY: docker compose -p medconnect-staging -f docker-compose.prod.yml -f docker-compose.canary.yml --env-file .env.staging
       # Images live under one namespace: ghcr.io/<owner>/medconnect/{backend,frontend}.
       REGISTRY: ghcr.io/${{ github.repository_owner }}/medconnect
     steps:
@@ -181,13 +182,34 @@ jobs:
           EXPECTED_VERSION: ${{ github.sha }}
         run: scripts/smoke_test.sh
 
+      # Canary release: run the current release (`main` image) and the new
+      # build side by side on the same database, send ~10% of traffic to the
+      # new build, and promote only if both pools stay error-free. A failed
+      # canary stops the job here: nothing is published and CD never starts.
+      - name: Log in to GitHub Container Registry
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      - name: Canary release (10% of traffic to the new build)
+        run: |
+          STABLE="${REGISTRY}/backend:main"
+          if ! docker pull -q "$STABLE" > /dev/null 2>&1; then
+            echo "::notice::No published release to compare against yet; canary skipped."
+            exit 0
+          fi
+          echo "STABLE_BACKEND_IMAGE=$STABLE" >> .env.staging
+          $COMPOSE_CANARY up -d backend-stable canary-router
+          for i in $(seq 1 40); do
+            curl -fs http://localhost:8081/api/health/ > /dev/null && break
+            sleep 3
+          done
+          ROUTER_URL=http://localhost:8081 CANARY_VERSION=${{ github.sha }} scripts/canary_check.sh
+
       # Build once, deploy that image: the images that just passed the smoke
       # test are pushed unchanged, tagged with the commit SHA (immutable, used
       # by CD) and `main` (moving pointer to the newest tested build).
       - name: Publish tested images to GHCR
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
-          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
           for name in backend frontend; do
             docker tag "${REGISTRY}/${name}:${{ github.sha }}" "${REGISTRY}/${name}:main"
             docker push "${REGISTRY}/${name}:${{ github.sha }}"
@@ -201,8 +223,9 @@ jobs:
 
       - name: Show container logs on failure
         if: failure()
-        run: $COMPOSE logs --tail=200
+        run: |
+          if grep -q STABLE_BACKEND_IMAGE .env.staging; then $COMPOSE_CANARY logs --tail=200; else $COMPOSE logs --tail=200; fi
 
       - name: Tear down
         if: always()
-        run: $COMPOSE down -v
+        run: $COMPOSE down -v --remove-orphans
