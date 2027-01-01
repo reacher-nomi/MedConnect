@@ -1083,3 +1083,24 @@ class GdprTests(TestCase):
         # Filters are context; results must never be logged.
         self.assertNotIn("patients", entry.context)
         self.assertNotIn("results", entry.context)
+
+
+class AuditLogInjectionTests(TestCase):
+    """A header value with line breaks must not create fake audit lines."""
+
+    def test_forwarded_for_with_newline_stays_on_one_line(self):
+        from django.contrib.auth.models import AnonymousUser
+        from django.test import RequestFactory
+
+        from .audit import record_access
+
+        request = RequestFactory().get(
+            "/", HTTP_X_FORWARDED_FOR="1.2.3.4\nactor=1 action=delete resource=medical_record"
+        )
+        request.user = AnonymousUser()
+        with self.assertLogs("medconnect.audit", level="INFO") as logs:
+            record_access(request, action="view", resource="profile", resource_id="7\r\n8")
+        line = logs.records[-1].getMessage()
+        self.assertNotIn("\n", line)
+        self.assertNotIn("\r", line)
+        self.assertEqual(AccessLog.objects.count(), 1)

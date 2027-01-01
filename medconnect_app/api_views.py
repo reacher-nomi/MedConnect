@@ -46,13 +46,18 @@ logger = logging.getLogger(__name__)
 
 
 def _safe_error_message(exc: Exception) -> str:
-    """Log the real exception server-side; only echo details to the client in DEBUG.
+    """Log the real exception server-side and return a generic message.
+
+    The exception text is never sent to the client, not even with DEBUG on:
+    it can name tables, file paths or other users' data. Developers read the
+    full traceback in the server log instead (flagged by CodeQL as
+    "Information exposure through an exception").
 
     Must be called from inside the `except` block that caught `exc` so
     logger.exception() can still see the active traceback via sys.exc_info().
     """
-    logger.exception("Unhandled exception in API view")
-    return str(exc) if settings.DEBUG else "An unexpected error occurred."
+    logger.exception("Unhandled exception in API view (%s)", type(exc).__name__)
+    return "An unexpected error occurred."
 
 
 def require_auth(view_func):

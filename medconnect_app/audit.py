@@ -24,6 +24,13 @@ import logging
 logger = logging.getLogger("medconnect.audit")
 
 
+def _one_line(value, limit=200):
+    """Make a value safe to write into a single log line."""
+    if value is None:
+        return ""
+    return str(value).replace("\r", "").replace("\n", "")[:limit]
+
+
 def record_access(request, *, action, resource, resource_id=None, subject_id=None, extra=None):
     """Write one audit entry.
 
@@ -64,12 +71,15 @@ def record_access(request, *, action, resource, resource_id=None, subject_id=Non
         # worse than none, because you would wrongly trust it.
         logger.exception("AUDIT WRITE FAILED action=%s resource=%s", action, resource)
 
+    # ip comes from a request header and resource_id can come from the URL, so
+    # both are attacker-controlled. Strip line breaks so nobody can forge extra
+    # audit lines in the log stream (log injection).
     logger.info(
         "actor=%s action=%s resource=%s id=%s subject=%s ip=%s",
         actor_id,
-        action,
-        resource,
-        resource_id,
+        _one_line(action),
+        _one_line(resource),
+        _one_line(resource_id),
         subject_id,
-        ip,
+        _one_line(ip),
     )
