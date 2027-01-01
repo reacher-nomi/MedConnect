@@ -70,15 +70,19 @@ jobs:
           fi
 
       # --- Option A: Render (render.yaml) ------------------------------------
-      # autoDeployTrigger is off in render.yaml, so Render only deploys when
-      # this hook is called. `ref` pins the exact tested commit.
+      # The Render service is image-backed: it runs a prebuilt image and never
+      # builds or deploys by itself. imgURL names the exact image CI tested
+      # and published for this commit. Rolling back = deploying an older SHA
+      # (images exist for every commit on main since the registry step).
       - name: Deploy to Render
         if: steps.target.outputs.kind == 'render'
         env:
           RENDER_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+          IMAGE: ghcr.io/${{ github.repository_owner }}/medconnect/backend:${{ env.DEPLOY_SHA }}
         run: |
-          curl -fsS -X POST "${RENDER_HOOK}&ref=${DEPLOY_SHA}" > /dev/null
-          echo "Render deploy triggered for ${DEPLOY_SHA}"
+          img=$(python3 -c "import os, urllib.parse; print(urllib.parse.quote(os.environ['IMAGE'], safe=''))")
+          curl -fsS -X POST "${RENDER_HOOK}&imgURL=${img}" > /dev/null
+          echo "Render deploy triggered for ${IMAGE}"
 
       # --- Option B: own server over SSH (docker-compose.prod.yml) -----------
       - name: Deploy to server over SSH
@@ -133,6 +137,7 @@ jobs:
           {
             echo "### Production deployment"
             echo "- Commit: \`${DEPLOY_SHA}\`"
+            echo "- Image: \`ghcr.io/${{ github.repository_owner }}/medconnect/backend:${DEPLOY_SHA}\`"
             echo "- Target: ${{ steps.target.outputs.kind }}"
             echo "- URL: ${{ vars.PRODUCTION_URL }}"
             echo "- Result: ${{ job.status }}"
