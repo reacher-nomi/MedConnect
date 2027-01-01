@@ -67,6 +67,14 @@ jobs:
           VITE_BASE_PATH: /${{ github.event.repository.name }}/
         run: npm run build
 
+      # GitHub Pages has no server-side fallback, so opening /MedConnect/login
+      # directly returned GitHub's 404 page. Pages serves 404.html for any
+      # unknown path; making it a copy of index.html lets React Router pick up
+      # the URL. (The HTTP status is still 404, which is fine for this demo.)
+      - name: Let deep links reach the React app
+        if: steps.target.outputs.configured == 'true'
+        run: cp dist/index.html dist/404.html
+
       - name: Upload artifact
         if: steps.target.outputs.configured == 'true'
         uses: actions/upload-pages-artifact@v3
