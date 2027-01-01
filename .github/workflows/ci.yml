@@ -1,7 +1,7 @@
 # Continuous Integration
 #
 #   backend ─┐
-#            ├─> staging (production-like stack + smoke tests)
+#            ├─> staging (production-like stack + smoke tests) ─> publish images (main only)
 #   frontend ┘
 #
 # Runs on every pull request and every push to main. A pull request can only
@@ -88,8 +88,14 @@ jobs:
     # docker-compose.prod.yml (PostgreSQL + gunicorn/Django + nginx), built
     # from this commit, started on the runner, smoke-tested, then torn down.
     environment: staging
+    # packages: write lets this job push to GitHub Container Registry (GHCR).
+    # Only pushes to main publish; pull requests build and test but never push.
+    permissions:
+      contents: read
+      packages: write
     env:
       COMPOSE: docker compose -p medconnect-staging -f docker-compose.prod.yml --env-file .env.staging
+      REGISTRY: ghcr.io/${{ github.repository_owner }}
     steps:
       - uses: actions/checkout@v5
 
@@ -107,6 +113,8 @@ jobs:
             echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)"
             echo "HTTP_PORT=8080"
             echo "APP_VERSION=${{ github.sha }}"
+            echo "BACKEND_IMAGE=${REGISTRY}/medconnect-backend:${{ github.sha }}"
+            echo "FRONTEND_IMAGE=${REGISTRY}/medconnect-frontend:${{ github.sha }}"
           } > .env.staging
 
       - name: Build images and start the stack
@@ -128,6 +136,24 @@ jobs:
           FRONTEND_URL: http://localhost:8080
           EXPECTED_VERSION: ${{ github.sha }}
         run: scripts/smoke_test.sh
+
+      # Build once, deploy that image: the images that just passed the smoke
+      # test are pushed unchanged, tagged with the commit SHA (immutable, used
+      # by CD) and `main` (moving pointer to the newest tested build).
+      - name: Publish tested images to GHCR
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          for name in medconnect-backend medconnect-frontend; do
+            docker tag "${REGISTRY}/${name}:${{ github.sha }}" "${REGISTRY}/${name}:main"
+            docker push "${REGISTRY}/${name}:${{ github.sha }}"
+            docker push "${REGISTRY}/${name}:main"
+          done
+          {
+            echo "### Published images"
+            echo "- \`${REGISTRY}/medconnect-backend:${{ github.sha }}\`"
+            echo "- \`${REGISTRY}/medconnect-frontend:${{ github.sha }}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Show container logs on failure
         if: failure()
