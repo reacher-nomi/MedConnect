@@ -19,8 +19,12 @@ are trustworthy, counted from the right:
 """
 
 import ipaddress
+import logging
 
 from django.conf import settings
+
+logger = logging.getLogger(__name__)
+_warned_missing_header = False
 
 
 def _valid_ip(value):
@@ -32,11 +36,17 @@ def _valid_ip(value):
 
 def client_ip(request):
     """Best trustworthy guess at the caller's IP, or None if there is none."""
+    global _warned_missing_header
     header = getattr(settings, "CLIENT_IP_HEADER", "")
     if header:
         ip = _valid_ip(request.META.get(header))
         if ip:
             return ip
+        if not _warned_missing_header:
+            # Once per process: if the platform stops sending the header, every
+            # user would share the proxy's address and one rate-limit bucket.
+            _warned_missing_header = True
+            logger.warning("CLIENT_IP_HEADER %s missing or invalid; falling back", header)
 
     forwarded = [p.strip() for p in request.META.get("HTTP_X_FORWARDED_FOR", "").split(",")]
     forwarded = [p for p in forwarded if p]
