@@ -1,8 +1,8 @@
 # Continuous Integration
 #
-#   backend ─┐
-#            ├─> staging (production-like stack + smoke tests) ─> publish images (main only)
-#   frontend ┘
+#   backend  ─┐
+#   frontend ─┼─> staging (production-like stack + smoke tests) ─> publish images (main only)
+#   audit    ─┘
 #
 # Runs on every pull request and every push to main. A pull request can only
 # be merged with confidence when all three jobs are green. On main, a green CI
@@ -27,6 +27,25 @@ jobs:
   backend:
     name: Backend - lint & tests
     runs-on: ubuntu-latest
+    # Tests run on PostgreSQL 16, the production database, not SQLite, so
+    # database-specific behaviour (types, constraints, ordering) is tested too.
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: medconnect_test
+          POSTGRES_USER: medconnect
+          POSTGRES_PASSWORD: ci-only-password
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U medconnect"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      POSTGRES_DB: medconnect_test
+      POSTGRES_USER: medconnect
+      POSTGRES_PASSWORD: ci-only-password
+      POSTGRES_HOST: localhost
+      POSTGRES_PORT: '5432'
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -80,10 +99,32 @@ jobs:
       - name: Type-check and build
         run: npm run build
 
+  audit:
+    name: Dependency audit
+    runs-on: ubuntu-latest
+    # The same audit as the nightly Security workflow, but on every pull
+    # request, so a vulnerable package is stopped before it is merged.
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Python packages (pip-audit)
+        run: |
+          pip install pip-audit==2.10.1
+          # CVE-2026-137940: Pillow, no fixed release yet; see security.yml.
+          pip-audit -r requirements-prod.txt --progress-spinner off --ignore-vuln CVE-2026-137940
+      # Only runtime packages ship to users; build tools (Vite, ESLint) do not.
+      - name: npm packages that ship to the browser (npm audit)
+        run: npm audit --omit=dev --audit-level=high
+
   staging:
     name: Staging - deploy & smoke test
     runs-on: ubuntu-latest
-    needs: [backend, frontend]
+    needs: [backend, frontend, audit]
     # An ephemeral staging environment: the exact production stack from
     # docker-compose.prod.yml (PostgreSQL + gunicorn/Django + nginx), built
     # from this commit, started on the runner, smoke-tested, then torn down.
