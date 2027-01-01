@@ -104,7 +104,7 @@ Only `api.ts` may call `apiClient`; only hooks may call `api.ts`; components onl
 
 ## Security status
 
-Fixed: unauthenticated patient-data search, a debug endpoint leaking all emails, hardcoded `SECRET_KEY`, `DEBUG=True`, CSRF disabled on all endpoints, plaintext passwords in logs, client-side username generation, a logout that didn't end the session, unauthenticated `/media/` file access, unrestricted upload file types, raw exception text leaking to API clients, unlimited login attempts (now throttled per IP and per account).
+Fixed: unauthenticated patient-data search, a debug endpoint leaking all emails, hardcoded `SECRET_KEY`, `DEBUG=True`, CSRF disabled on all endpoints, plaintext passwords in logs, client-side username generation, a logout that didn't end the session, unauthenticated `/media/` file access, unrestricted upload file types, raw exception text leaking to API clients, unlimited login attempts (now throttled per IP and per account), no request limits on the rest of the API (now per user or IP, answered with 429), client IP read from the forgeable first `X-Forwarded-For` entry.
 
 Outstanding — see [DEPLOYMENT.md](DEPLOYMENT.md#known-gaps):
 

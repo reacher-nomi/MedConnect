@@ -11,6 +11,7 @@ https://docs.djangoproject.com/en/5.2/ref/settings/
 """
 
 import os
+import sys
 from pathlib import Path
 
 from django.core.exceptions import ImproperlyConfigured
@@ -81,6 +82,8 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    # After authentication, so signed-in users are counted per account.
+    "medconnect_app.ratelimit.RateLimitMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
@@ -154,6 +157,34 @@ else:
             "NAME": BASE_DIR / "db.sqlite3",
         }
     }
+
+
+# Cache: holds rate-limit and login-lockout counters. In production it is a
+# database table, so all gunicorn workers share the same counts and they
+# survive a restart (the old per-process memory cache gave each worker its own
+# count, making every limit about 3x looser). Created by `createcachetable`
+# in docker/entrypoint.sh; the test runner creates it automatically.
+if os.environ.get("POSTGRES_DB"):
+    CACHES = {
+        "default": {
+            "BACKEND": "django.core.cache.backends.db.DatabaseCache",
+            "LOCATION": "django_cache",
+        }
+    }
+else:
+    CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
+
+# Request limits (medconnect_app/ratelimit.py). Off while the test suite runs,
+# because it registers many users from one address; the rate-limit tests turn
+# it back on for themselves.
+RUNNING_TESTS = len(sys.argv) > 1 and sys.argv[1] == "test"
+RATELIMIT_ENABLED = env_bool("RATELIMIT_ENABLED", not RUNNING_TESTS)
+
+# Where the real client IP comes from (medconnect_app/client_ip.py).
+# Render: "HTTP_TRUE_CLIENT_IP" (set by Cloudflare, cannot be forged).
+# Docker/nginx: leave empty; the last X-Forwarded-For entry added by nginx is used.
+CLIENT_IP_HEADER = os.environ.get("CLIENT_IP_HEADER", "")
+TRUSTED_PROXY_COUNT = int(os.environ.get("TRUSTED_PROXY_COUNT", "1"))
 
 
 # Password validation

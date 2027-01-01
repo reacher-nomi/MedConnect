@@ -209,7 +209,7 @@ Single origin means session cookies are first-party and CSRF works with no CORS 
 
 - Notifications poll every 60s rather than using WebSockets
 - Patient search returns clinical detail to any authenticated researcher; the design doc proposes de-identified candidates gated behind an accepted contact request
-- Login throttling is in-process (per IP and per account, 5-minute lockout); a multi-instance deployment would need a shared cache or `django-axes`
+- Rate limits (`medconnect_app/ratelimit.py`) use fixed one-minute or one-hour windows stored in the database cache table. That is enough for one small service; a busy multi-instance deployment should move the counters to Redis.
 - No error reporting service wired up; `ErrorBoundary` currently only logs to console
 
 ---
