@@ -1,6 +1,8 @@
 # Render Blueprint - https://render.com/docs/blueprint-spec
 #
 # One-time setup: Render dashboard -> New -> Blueprint -> point at this repo.
+# The web service runs the backend image published by CI (see below); the
+# GHCR package must be public, or add a registry credential in Render.
 # Render reads this file and creates both resources below in one step. After
 # that, the CD workflow (.github/workflows/cd.yml) deploys the web service
 # through its deploy hook after CI passes and a reviewer approves.
@@ -10,16 +12,18 @@
 # shouldn't store in this file, or values only known once the service exists,
 # like its own hostname).
 services:
+  # Image-backed: Render never builds this service. It runs the image that CI
+  # built, tested on the staging stack and pushed to GitHub Container
+  # Registry. cd.yml selects the exact image with the deploy hook's imgURL
+  # parameter (ghcr.io/<owner>/medconnect/backend:<commit sha>), so production
+  # runs byte-for-byte what passed the pipeline. Image-backed services never
+  # deploy on their own; only the CD pipeline starts a deploy.
   - type: web
-    name: medconnect-backend
-    runtime: docker
-    dockerfilePath: ./Dockerfile.backend
-    dockerContext: .
+    name: medconnect-api
+    runtime: image
+    image:
+      url: ghcr.io/reacher-nomi/medconnect/backend:main
     plan: free
-    # Deploys are triggered only by the CD pipeline (.github/workflows/cd.yml)
-    # through this service's deploy hook, after CI passes and a reviewer
-    # approves. Without this, Render would deploy every push on its own.
-    autoDeployTrigger: "off"
     # Checks the database connection too, so a release that cannot reach
     # PostgreSQL never receives traffic (Render keeps the old one running).
     healthCheckPath: /api/health/
@@ -28,7 +32,7 @@ services:
         generateValue: true
       - key: DJANGO_DEBUG
         value: "false"
-      # The domain Render assigns this service, e.g. medconnect-backend.onrender.com.
+      # The domain Render assigns this service, e.g. medconnect-api.onrender.com.
       # Fill in after the service is created and its hostname is known.
       - key: DJANGO_ALLOWED_HOSTS
         sync: false
