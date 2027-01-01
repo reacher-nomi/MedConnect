@@ -46,7 +46,10 @@ interface Props {
 
 interface Point { x: number; y: number }
 
-export function AvatarCropper({ open, src, onCancel, onSave, saving = false }: Props) {
+export function AvatarCropper({ open, src: rawSrc, onCancel, onSave, saving = false }: Props) {
+  // Only accept blob: URLs made by the caller from a local file. Anything else
+  // (a remote URL, javascript:, data: with markup) is refused outright.
+  const src = rawSrc && rawSrc.startsWith('blob:') ? rawSrc : null;
   const [image, setImage] = useState<HTMLImageElement | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [zoom, setZoom] = useState(1);
