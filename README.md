@@ -47,6 +47,7 @@ Open **http://localhost:5173**, not port 8000.
 ```bash
 npm run typecheck               # tsc, no emit
 npm run lint                    # eslint
+npm test                        # vitest component tests
 npm run build                   # typecheck + production bundle
 python manage.py test medconnect_app
 ```
@@ -57,7 +58,7 @@ python manage.py test medconnect_app
 
 ## Deployment
 
-See **[DEPLOYMENT.md](DEPLOYMENT.md)** for the CI/CD pipeline, Docker Compose, PostgreSQL, HTTPS and backups.
+See **[DEPLOYMENT.md](DEPLOYMENT.md)** for the CI/CD pipeline (tests, ephemeral staging, canary release, GHCR images, approved production deploys, alerts, delivery metrics), Docker Compose, PostgreSQL, HTTPS and backups. Team workflow: **[docs/WORKFLOW.md](docs/WORKFLOW.md)**.
 
 ```bash
 docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
