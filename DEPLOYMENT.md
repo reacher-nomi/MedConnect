@@ -10,26 +10,44 @@ Two deploy paths are supported:
 
 ## CI/CD pipeline
 
+Build once, test that build, ship that same build:
+
 ```
 pull request / push ──> CI (ci.yml)
-                         ├─ Backend:  pre-commit (black, isort, ruff) → Django check → 80 tests + coverage
-                         ├─ Frontend: ESLint (warning cap) → TypeScript check + Vite build
-                         └─ Staging:  docker-compose.prod.yml on the runner → /api/health/ → smoke tests → tear down
+                         ├─ Backend:  pre-commit (black, isort, ruff) → Django check → 80 tests on PostgreSQL + coverage
+                         ├─ Frontend: ESLint (warning cap) → Vitest component tests → TypeScript check + Vite build
+                         ├─ Audit:    pip-audit + npm audit (production dependencies, high and above)
+                         └─ Staging:  docker-compose.prod.yml on the runner → /api/health/ → smoke tests
+                                      → canary: 10% of traffic to the new build, 90% to the current release → PROMOTE / ROLLBACK
+                                      → on main only: push backend + frontend images to GHCR, tagged with the commit SHA
 main + CI green ──> CD (cd.yml)
-                         └─ Production: manual approval → deploy exact commit → wait for its SHA on /api/health/ → smoke tests
-CD green ─────────> deploy-pages.yml (frontend to GitHub Pages, split-deploy path only)
+                         └─ Production: manual approval → Render pulls the image for that SHA → wait for the SHA on /api/health/ → smoke tests
+CD green ─────────> deploy-pages.yml (frontend to GitHub Pages)
+any of the above fails on main ──> alerts.yml opens a "pipeline-failure" issue; the next green run closes it
+pull request / main / weekly ──> codeql.yml (static analysis of Python and TypeScript)
 nightly ──────────> security.yml (dependency vulnerability audit)
+weekly ───────────> metrics.yml (DORA delivery metrics from the Actions history)
 ```
 
 - **Staging is ephemeral.** Every CI run starts the full production stack (PostgreSQL + gunicorn/Django + nginx) from that commit, smoke-tests it and removes it. No server needed, and it runs on pull requests too.
-- **Production needs approval.** Settings → Environments → `production` → *Required reviewers* → add yourself. The CD job then waits for you to click *Approve and deploy*.
+- **Canary release.** Still in staging, `docker-compose.canary.yml` starts the current release (`ghcr.io/reacher-nomi/medconnect/backend:main`) next to the new build on the same database, and an nginx router (`docker/canary-router.conf`) sends about 10% of requests to the new one. `scripts/canary_check.sh` sends 200 requests and promotes only if the canary got 3–20% of them, answered with its own version, and neither side returned an error. A ROLLBACK verdict fails the job, so nothing is published or deployed. The very first run has no release to compare against and skips this step.
+- **Images.** On `main`, the tested images are pushed to GitHub Container Registry as `ghcr.io/reacher-nomi/medconnect/backend` and `…/frontend`, each tagged with the commit SHA and `main`. Production runs exactly the image that passed staging; nothing is rebuilt on the way.
+- **Production needs approval.** Settings → Environments → `production` → *Required reviewers*. The CD job then waits for someone to click *Approve and deploy*. This makes it continuous **delivery** (every green commit is ready to release) rather than continuous deployment.
 - **Deploy target** is picked automatically in `cd.yml`:
-  - **Render:** secret `RENDER_DEPLOY_HOOK_URL` (Render → service → Settings → Deploy Hook) + variable `PRODUCTION_URL` (e.g. `https://medconnect-backend.onrender.com`).
+  - **Render:** secret `RENDER_DEPLOY_HOOK_URL` (Render → `medconnect-api` → Settings → Deploy Hook) + variable `PRODUCTION_URL` (e.g. `https://medconnect-api-at3j.onrender.com`). CD calls the hook with `imgURL=` set to the SHA-tagged image.
   - **Own server (SSH):** secrets `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_KEY` + variables `DEPLOY_PATH` and `PRODUCTION_URL`.
   - Neither set → CD skips with a notice instead of failing.
 - **Verification.** `/api/health/` returns `{status, database, version}`. CD waits until `version` equals the deployed commit SHA (the old release keeps answering during a deploy), then runs `scripts/smoke_test.sh`.
-- **Rollback.** Actions → CD → *Run workflow* → enter the SHA of the last good commit.
-- **Smoke tests locally:** `API_URL=http://localhost FRONTEND_URL=http://localhost scripts/smoke_test.sh`
+- **Rollback.** Actions → CD → *Run workflow* → enter the SHA of the last good commit. Its image is still in GHCR, so rollback is a redeploy, not a rebuild.
+- **Alerts.** `alerts.yml` watches CI, CD and Security on `main`. A failure opens (or comments on) an issue labelled `pipeline-failure`, which notifies repo watchers by email; the next successful run closes it.
+- **Delivery metrics.** `scripts/delivery_metrics.py` computes deployment frequency, lead time for changes, change failure rate and time to restore from the Actions history. Actions → *Delivery metrics* → *Run workflow* shows the table in the run summary.
+- **Running checks locally:**
+  - Backend tests: `python manage.py test medconnect_app`
+  - Frontend tests: `npm test`
+  - Smoke tests: `API_URL=http://localhost FRONTEND_URL=http://localhost scripts/smoke_test.sh`
+  - Canary check against a running router: `ROUTER_URL=http://localhost:8081 CANARY_VERSION=<sha> scripts/canary_check.sh`
+
+How the team plans and reviews work (user stories, sprints, WIP limit, definition of done) is in [docs/WORKFLOW.md](docs/WORKFLOW.md).
 
 ---
 
@@ -153,7 +171,8 @@ Checked against a fresh database on the current code:
 
 | Check | Result |
 |---|---|
-| `manage.py test medconnect_app` | 80 passed |
+| `manage.py test medconnect_app` (PostgreSQL in CI) | 80 passed |
+| `npm test` (Vitest) | 16 passed |
 | `tsc --noEmit` | clean |
 | `vite build` | 1662 modules, clean |
 | `manage.py check --deploy` | only the two HSTS options left deliberately opt-in |
@@ -207,12 +226,12 @@ Frontend on **GitHub Pages** (free, static), backend + Postgres on **Render** (f
 
 ### Setup
 
-1. **Backend + database (Render):** Render dashboard → New → Blueprint → point it at this repo. It reads `render.yaml` at the repo root and creates the web service (built from `Dockerfile.backend`) and a free Postgres database in one step. After creation, fill in the two `sync: false` env vars in the Render dashboard:
-   - `DJANGO_ALLOWED_HOSTS` — the hostname Render assigns, e.g. `medconnect-backend.onrender.com`
-   - `CORS_ALLOWED_ORIGINS` and `CSRF_TRUSTED_ORIGINS` — your GitHub Pages origin, e.g. `https://reacher-nomi.github.io` (scheme included, no trailing slash, no path)
+1. **Backend + database (Render):** Render dashboard → New → Blueprint → point it at this repo. It reads `render.yaml` at the repo root and creates the web service `medconnect-api` (run from the backend image in GHCR, `runtime: image`) and a free Postgres database reachable only over Render's private network. After creation, fill in the `sync: false` env vars in the Render dashboard:
+   - `DJANGO_ALLOWED_HOSTS` — the hostname Render assigns, e.g. `medconnect-api-at3j.onrender.com`
+   - `CORS_ALLOWED_ORIGINS` and `CSRF_TRUSTED_ORIGINS` — your GitHub Pages origin, e.g. `https://reacher-nomi.github.io` (scheme included, no trailing slash, no path). `CSRF_TRUSTED_ORIGINS` also lists the API's own `https://` origin so the Django admin works.
 
 2. **Frontend (GitHub Pages):** Repo Settings → Pages → Source: **GitHub Actions** (one-time). Then Settings → Secrets and variables → Actions → Variables tab → add `VITE_API_BASE_URL` = `https://<your-render-hostname>/api`. `.github/workflows/deploy-pages.yml` picks this up automatically after the next successful CD run (it no-ops until that variable exists).
 
-3. **Connect the pipeline:** in Render → `medconnect-backend` → Settings → Deploy Hook, copy the URL. In GitHub → Settings → Secrets and variables → Actions, add secret `RENDER_DEPLOY_HOOK_URL` (that URL) and variable `PRODUCTION_URL` (`https://<your-render-hostname>`). `render.yaml` sets `autoDeployTrigger: off`, so from now on only the CD workflow deploys: push to `main` → CI → approve → Render deploys that exact commit → Pages follows.
+3. **Connect the pipeline:** in Render → `medconnect-api` → Settings → Deploy Hook, copy the URL. In GitHub → Settings → Secrets and variables → Actions, add secret `RENDER_DEPLOY_HOOK_URL` (that URL) and variable `PRODUCTION_URL` (`https://<your-render-hostname>`). `render.yaml` sets `autoDeployTrigger: off`, so from now on only the CD workflow deploys: push to `main` → CI (tests, staging, canary, image push) → approve → Render pulls the image for that exact commit → Pages follows.
 
 Both deploy paths can coexist in the same repo; nothing here disables the VPS path.
