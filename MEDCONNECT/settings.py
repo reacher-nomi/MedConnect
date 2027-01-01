@@ -20,6 +20,17 @@ from .env_validation import validate_environment
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
+# Local development: read variables from .env (see .env.example and the README).
+# Values already set in the real environment win (override=False), so Docker,
+# CI and Render are unaffected. The Docker image never contains a .env file
+# (.dockerignore), and python-dotenv is optional so a bare install still starts.
+try:
+    from dotenv import load_dotenv
+
+    load_dotenv(BASE_DIR / ".env", override=False)
+except ImportError:
+    pass
+
 
 def env_bool(name: str, default: bool = False) -> bool:
     """Read a boolean from the environment. Accepts 1/true/yes, case-insensitive."""
