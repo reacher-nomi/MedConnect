@@ -14,14 +14,16 @@ import os
 import re
 import shutil
 import tempfile
+from datetime import timedelta
 
 from django.contrib.auth.models import User
 from django.core import mail
 from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client, TestCase, override_settings
+from django.utils import timezone
 
-from .models import AccessLog, Allergy, Immunization, Profile
+from .models import AccessLog, Allergy, Appointment, Immunization, Profile
 
 
 def register(client, email, role, password="CorrectHorse9"):
@@ -570,6 +572,47 @@ class EhrCreateTests(TestCase):
         )
         self.assertEqual(r.status_code, 200)
         self.assertEqual(Allergy.objects.get().severity, "severe")
+
+
+class AppointmentDateTests(TestCase):
+    """A patient must not be able to book an appointment in the past (story #15)."""
+
+    def setUp(self):
+        self.c = Client()
+        register(self.c, "p@example.com", "patient")
+
+    def _book(self, when):
+        return self.c.post(
+            "/api/appointments/create/",
+            data=json.dumps(
+                {
+                    "doctor_name": "Dr Meier",
+                    "address": "Klinikum Passau",
+                    "reason": "Follow-up",
+                    "appointment_date": when,
+                }
+            ),
+            content_type="application/json",
+        )
+
+    def test_rejects_a_date_in_the_past(self):
+        yesterday = (timezone.now() - timedelta(days=1)).isoformat()
+        r = self._book(yesterday)
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("past", r.json()["message"])
+        self.assertEqual(Appointment.objects.count(), 0)
+
+    def test_rejects_a_past_date_sent_without_a_timezone(self):
+        """A date like "2020-05-01T10:00" has no offset; it must give 400, not a 500."""
+        r = self._book("2020-05-01T10:00")
+        self.assertEqual(r.status_code, 400)
+        self.assertEqual(Appointment.objects.count(), 0)
+
+    def test_accepts_a_date_in_the_future(self):
+        next_week = (timezone.now() + timedelta(days=7)).isoformat()
+        r = self._book(next_week)
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(Appointment.objects.count(), 1)
 
 
 class ProfileUpdateTests(TestCase):
