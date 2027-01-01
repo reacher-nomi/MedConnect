@@ -98,6 +98,8 @@ jobs:
       # Lower this number whenever you fix some, never raise it.
       - name: Lint (ESLint)
         run: npx eslint . --max-warnings 40
+      - name: Component tests (Vitest)
+        run: npm test
       - name: Type-check and build
         run: npm run build
 
