@@ -2378,6 +2378,16 @@ def api_create_appointment(request):
             return JsonResponse(
                 {"success": False, "message": "Invalid appointment_date format"}, status=400
             )
+        # "2027-03-01T10:00" has no offset. Comparing it with timezone.now()
+        # would raise TypeError (naive vs aware), so read it in the server's
+        # time zone first.
+        if timezone.is_naive(appointment_date):
+            appointment_date = timezone.make_aware(appointment_date)
+        if appointment_date < timezone.now():
+            return JsonResponse(
+                {"success": False, "message": "Appointment date cannot be in the past"},
+                status=400,
+            )
 
         appointment = Appointment.objects.create(
             patient=profile,
