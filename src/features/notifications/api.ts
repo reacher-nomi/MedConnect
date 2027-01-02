@@ -59,7 +59,7 @@ export async function respondToContactRequest(
   response: 'accept' | 'decline',
 ): Promise<void> {
   await apiClient(`/contact-request/${requestId}/respond/`, {
-    method: 'POST',
+    method: 'PUT',
     body: { response },
   });
 }

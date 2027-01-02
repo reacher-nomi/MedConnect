@@ -3404,7 +3404,9 @@ def api_contact_requests(request):
 
 
 @require_auth
-@require_http_methods(["PUT"])
+# PUT is the documented method; POST is accepted too because the frontend sent
+# POST until Jan 2027 and got 405, so every "Accept" silently failed.
+@require_http_methods(["PUT", "POST"])
 def api_respond_contact_request(request, request_id):
     """API endpoint for patients to respond to contact requests"""
     try:
