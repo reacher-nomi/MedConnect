@@ -140,12 +140,24 @@ DOCUMENT_SIGNATURES = {
 
 
 def _stream_media_file(path):
-    """Return the actual file bytes for an already-authorized `path`."""
-    if settings.DEBUG:
-        full_path = settings.MEDIA_ROOT / path
-        if not full_path.is_file():
+    """Return the actual file bytes for an already-authorized `path`.
+
+    Two ways, chosen by MEDIA_X_ACCEL in settings:
+    * nginx in front (Docker deployment): hand streaming to nginx.
+    * no nginx (Render, local dev): Django streams the file itself. Before this
+      switch Render got the nginx header, nobody acted on it, and every
+      uploaded file (avatars, medical records, study documents) returned 404.
+    """
+    if settings.DEBUG or not getattr(settings, "MEDIA_X_ACCEL", True):
+        media_root = settings.MEDIA_ROOT.resolve()
+        full_path = (media_root / path).resolve()
+        # The caller already rejects "..", but never trust a single check.
+        if media_root not in full_path.parents or not full_path.is_file():
             raise Http404()
-        return FileResponse(open(full_path, "rb"))
+        response = FileResponse(open(full_path, "rb"))
+        # Files are per-user: browsers may cache them, shared caches may not.
+        response["Cache-Control"] = "private, max-age=300"
+        return response
 
     # Production: nginx has an `internal`-only location serving MEDIA_ROOT
     # that a client can never hit directly (see docker/nginx.conf). Setting
