@@ -1302,3 +1302,62 @@ class StudyAppointmentScopeTests(TestCase):
         r = self._book(self.in_study)
         self.assertEqual(r.status_code, 200)
         self.assertTrue(Appointment.objects.filter(patient=self.in_study).exists())
+
+
+class CsrfAfterSignupTests(TestCase):
+    """Reproduces the 2 Jan bug: after sign-up, every save failed with 403.
+
+    login() inside registration rotates the CSRF token. A cross-origin
+    frontend cannot read the new cookie, so it must get the token in the
+    response body, exactly as it does after a normal login.
+    """
+
+    def test_signup_returns_the_rotated_token_and_it_works(self):
+        c = Client(enforce_csrf_checks=True)
+        old = c.get("/api/csrf/").json()["csrfToken"]
+        r = c.post(
+            "/api/register/patient/",
+            data=json.dumps(
+                {
+                    "email": "new@example.com",
+                    "password": "Str0ng!Passw0rd",
+                    "first_name": "New",
+                    "last_name": "Patient",
+                    "date_of_birth": "1990-01-01",
+                    "gender": "female",
+                    "cancer_type": "breast",
+                    "phone_number": "+491511234567",
+                }
+            ),
+            content_type="application/json",
+            HTTP_X_CSRFTOKEN=old,
+        )
+        self.assertEqual(r.status_code, 200, r.content)
+        new = r.json().get("csrfToken")
+        self.assertTrue(new)
+
+        booking = json.dumps(
+            {
+                "doctor_name": "Dr A",
+                "address": "Clinic",
+                "reason": "Check-up",
+                "appointment_date": (timezone.now() + timedelta(days=2)).isoformat(),
+            }
+        )
+        stale = c.post(
+            "/api/appointments/create/",
+            data=booking,
+            content_type="application/json",
+            HTTP_X_CSRFTOKEN=old,
+        )
+        # What the browser saw before the fix, now as JSON the frontend can act on.
+        self.assertEqual(stale.status_code, 403)
+        self.assertEqual(stale.json()["code"], "csrf_failed")
+
+        fresh = c.post(
+            "/api/appointments/create/",
+            data=booking,
+            content_type="application/json",
+            HTTP_X_CSRFTOKEN=new,
+        )
+        self.assertEqual(fresh.status_code, 200, fresh.content)

@@ -21,7 +21,7 @@ const BASE = import.meta.env.VITE_API_BASE_URL ?? '/api';
  * belonging to the page's OWN origin — a cookie set by a cross-origin API
  * response is invisible to this page's JS no matter what SameSite/credentials
  * settings are used. The backend also returns the token in the JSON body
- * (see api_csrf and api_login) specifically so this fallback has something to
+ * (see api_csrf, api_login and the register endpoints) specifically so this fallback has something to
  * read. Same-origin deployments never need this — the cookie read below wins.
  */
 let csrfTokenMemo: string | null = null;
@@ -67,9 +67,26 @@ export interface ApiOptions extends Omit<RequestInit, 'body'> {
   body?: unknown;
 }
 
+/**
+ * True when Django refused the request because the CSRF token was wrong or
+ * missing. The backend's CSRF_FAILURE_VIEW (medconnect_app/csrf.py) answers
+ * those with `{ code: "csrf_failed" }` so we can tell them apart from a normal
+ * permission error.
+ */
+function isCsrfFailure(status: number, data: unknown): boolean {
+  return (
+    status === 403 &&
+    !!data &&
+    typeof data === 'object' &&
+    (data as { code?: unknown }).code === 'csrf_failed'
+  );
+}
+
 export async function apiClient<T = unknown>(
   path: string,
   options: ApiOptions = {},
+  /** Internal: 1 on the single retry after refreshing a stale CSRF token. */
+  attempt = 0,
 ): Promise<T> {
   const { body, ...rest } = options;
   const method = (rest.method ?? 'GET').toUpperCase();
@@ -122,6 +139,19 @@ export async function apiClient<T = unknown>(
   if (data && typeof data === 'object' && 'csrfToken' in data) {
     const token = (data as { csrfToken?: unknown }).csrfToken;
     if (typeof token === 'string' && token) csrfTokenMemo = token;
+  }
+
+  // The token we sent was stale: Django rotates it on every login, and a
+  // cross-origin page cannot see the new cookie. Fetch a fresh token and
+  // retry once instead of failing every save until the user reloads.
+  if (attempt === 0 && !SAFE_METHODS.has(method) && isCsrfFailure(response.status, data)) {
+    csrfTokenMemo = null;
+    try {
+      await apiClient('/csrf/');
+    } catch {
+      // Fall through to the retry; it will report the real error.
+    }
+    return apiClient<T>(path, options, 1);
   }
 
   if (!response.ok) {

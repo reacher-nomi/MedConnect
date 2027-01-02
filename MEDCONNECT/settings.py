@@ -277,6 +277,9 @@ SESSION_COOKIE_HTTPONLY = True  # correct: JS must never read the session id
 SESSION_COOKIE_DOMAIN = None
 SESSION_COOKIE_PATH = "/"
 
+# JSON instead of Django's HTML page, so the frontend can refresh a stale
+# token and retry (medconnect_app/csrf.py, src/lib/apiClient.ts).
+CSRF_FAILURE_VIEW = "medconnect_app.csrf.csrf_failure"
 CSRF_COOKIE_SAMESITE = os.environ.get("CSRF_COOKIE_SAMESITE", "Lax")
 CSRF_COOKIE_SECURE = env_bool("CSRF_COOKIE_SECURE", False)  # True once on HTTPS
 # MUST be False: the SPA reads this cookie in JS to set the X-CSRFToken header.
