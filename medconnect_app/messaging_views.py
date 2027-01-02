@@ -240,9 +240,6 @@ def api_shareable_fields(request):
     return JsonResponse(
         {
             "success": True,
-            "fields": [
-                {"key": k, "label": v} for k, v in ContactRequest.SHAREABLE_FIELDS.items()
-            ],
+            "fields": [{"key": k, "label": v} for k, v in ContactRequest.SHAREABLE_FIELDS.items()],
         }
     )
-
