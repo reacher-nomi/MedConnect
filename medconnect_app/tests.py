@@ -15,6 +15,7 @@ import re
 import shutil
 import tempfile
 from datetime import timedelta
+from pathlib import Path
 
 from django.contrib.auth.models import User
 from django.core import mail
@@ -1361,3 +1362,77 @@ class CsrfAfterSignupTests(TestCase):
             HTTP_X_CSRFTOKEN=new,
         )
         self.assertEqual(fresh.status_code, 200, fresh.content)
+
+
+class ContactRequestRespondTests(TestCase):
+    """Accept/Decline always failed with 405 (frontend POST, view PUT-only)."""
+
+    def setUp(self):
+        from .models import ContactRequest
+
+        self.patient, self.researcher = Client(), Client()
+        register(self.patient, "pat@example.com", "patient")
+        register(self.researcher, "res@example.com", "researcher")
+        self.req = ContactRequest.objects.create(
+            patient=Profile.objects.get(user__email="pat@example.com"),
+            researcher=Profile.objects.get(user__email="res@example.com"),
+            message="Hello",
+        )
+
+    def _respond(self, method, answer):
+        return getattr(self.patient, method)(
+            f"/api/contact-request/{self.req.id}/respond/",
+            data=json.dumps({"response": answer}),
+            content_type="application/json",
+        )
+
+    def test_accept_with_put(self):
+        self.assertEqual(self._respond("put", "accept").status_code, 200)
+        self.req.refresh_from_db()
+        self.assertEqual(self.req.status, "accepted")
+
+    def test_post_from_older_frontends_still_works(self):
+        self.assertEqual(self._respond("post", "decline").status_code, 200)
+        self.req.refresh_from_db()
+        self.assertEqual(self.req.status, "declined")
+
+
+@override_settings(DEBUG=False, MEDIA_X_ACCEL=False)
+class MediaWithoutNginxTests(TestCase):
+    """On Render (no nginx) Django must stream the file itself, not return an empty redirect."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.override = override_settings(MEDIA_ROOT=Path(self.tmp))
+        self.override.enable()
+        self.c = Client()
+        register(self.c, "pic@example.com", "patient")
+
+    def tearDown(self):
+        self.override.disable()
+
+    def test_uploaded_avatar_can_be_downloaded(self):
+        import io
+
+        from PIL import Image
+
+        buf = io.BytesIO()
+        Image.new("RGB", (64, 64), "teal").save(buf, format="PNG")
+        buf.seek(0)
+        buf.name = "avatar.png"
+        up = self.c.post("/api/profile/upload-picture/", {"profile_picture": buf})
+        self.assertEqual(up.status_code, 200, up.content)
+        path = "/media/" + Profile.objects.get(user__email="pic@example.com").profile_picture.name
+
+        r = self.c.get(path)
+        self.assertEqual(r.status_code, 200)
+        self.assertNotIn("X-Accel-Redirect", r)
+        self.assertTrue(b"".join(r.streaming_content).startswith(b"\x89PNG"))
+        self.assertIn("private", r["Cache-Control"])
+
+    def test_nginx_mode_still_uses_x_accel(self):
+        with override_settings(MEDIA_X_ACCEL=True):
+            from .api_views import _stream_media_file
+
+            r = _stream_media_file("profile_pictures/x.png")
+        self.assertEqual(r["X-Accel-Redirect"], "/protected-media/profile_pictures/x.png")
