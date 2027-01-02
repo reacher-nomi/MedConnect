@@ -93,9 +93,13 @@ export default {
 
       keyframes: {
         'overlay-in': { from: { opacity: '0' }, to: { opacity: '1' } },
+        // Dialogs are centred with translate(-50%, -50%). A keyframe that sets
+        // `transform` replaces that for its whole run, so the old version made
+        // every dialog start with its top-left corner at the screen centre and
+        // jump into place after 220 ms. Keep the centring inside the keyframes.
         'content-in': {
-          from: { opacity: '0', transform: 'translateY(6px) scale(0.985)' },
-          to:   { opacity: '1', transform: 'translateY(0) scale(1)' },
+          from: { opacity: '0', transform: 'translate(-50%, calc(-50% + 6px)) scale(0.985)' },
+          to:   { opacity: '1', transform: 'translate(-50%, -50%) scale(1)' },
         },
         'toast-in': {
           from: { opacity: '0', transform: 'translateY(10px)' },
