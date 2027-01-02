@@ -3147,10 +3147,18 @@ def api_register_patient(request):
             phone_number=data["phone_number"],
         )
 
-        # Log in the user
+        # Log in the user. login() rotates the CSRF token, so send the new one
+        # back: a cross-origin frontend cannot read our cookie and would keep
+        # using the old token, and every save would then fail with 403.
         login(request, user)
 
-        return JsonResponse({"success": True, "message": "Patient registration successful"})
+        return JsonResponse(
+            {
+                "success": True,
+                "message": "Patient registration successful",
+                "csrfToken": get_token(request),
+            }
+        )
 
     except json.JSONDecodeError:
         return JsonResponse({"success": False, "message": "Invalid JSON data"}, status=400)
@@ -3233,10 +3241,18 @@ def api_register_researcher(request):
             phone_number=data["phone_number"],
         )
 
-        # Log in the user
+        # Log in the user. login() rotates the CSRF token, so send the new one
+        # back: a cross-origin frontend cannot read our cookie and would keep
+        # using the old token, and every save would then fail with 403.
         login(request, user)
 
-        return JsonResponse({"success": True, "message": "Researcher registration successful"})
+        return JsonResponse(
+            {
+                "success": True,
+                "message": "Researcher registration successful",
+                "csrfToken": get_token(request),
+            }
+        )
 
     except json.JSONDecodeError:
         return JsonResponse({"success": False, "message": "Invalid JSON data"}, status=400)
