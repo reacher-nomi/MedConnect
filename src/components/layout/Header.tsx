@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Heart, LogOut, Menu, User, X } from 'lucide-react';
 import clsx from 'clsx';
+import { useConversations } from '../../features/messaging/queries';
 import { useAuth } from '../../contexts/AuthContext';
 import NotificationBell from '../notifications/NotificationBell';
 import { ThemeToggle } from '../ui/ThemeToggle';
@@ -24,11 +25,25 @@ const NAV = [
   { to: '/dashboard', label: 'Dashboard' },
   { to: '/search', label: 'Search', patientLabel: 'Find studies', researcherLabel: 'Find patients' },
   { to: '/community', label: 'Communities', matchPrefix: true },
+  { to: '/messages', label: 'Messages', matchPrefix: true },
   { to: '/profile', label: 'Profile' },
 ];
 
+/** Small count beside "Messages" so a new message is visible from any page. */
+function UnreadDot({ count }: { count: number }) {
+  if (!count) return null;
+  return (
+    <span className="ml-1.5 inline-flex min-w-[1.25rem] items-center justify-center rounded-full bg-accent-600 px-1.5 text-caption font-medium text-fg-on-accent">
+      {count > 9 ? '9+' : count}
+      <span className="sr-only"> unread</span>
+    </span>
+  );
+}
+
 const Header: React.FC = () => {
   const { user, logout, isAuthenticated } = useAuth();
+  const { data: conversations } = useConversations(isAuthenticated);
+  const unread = (conversations ?? []).reduce((sum, c) => sum + c.unread, 0);
   const location = useLocation();
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -107,6 +122,7 @@ const Header: React.FC = () => {
                     )}
                   >
                     {labelFor(item)}
+                    {item.to === '/messages' && <UnreadDot count={unread} />}
                   </Link>
                 ))}
               </nav>
@@ -203,6 +219,7 @@ const Header: React.FC = () => {
                 )}
               >
                 {labelFor(item)}
+                {item.to === '/messages' && <UnreadDot count={unread} />}
               </Link>
             ))}
           </div>

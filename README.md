@@ -102,6 +102,13 @@ Only `api.ts` may call `apiClient`; only hooks may call `api.ts`; components onl
 - **Audit trail.** Access to identifiable patient data is recorded to the database and the log stream (`medconnect_app/audit.py`).
 - **GDPR endpoints:** `/api/me/export/`, `/api/me/delete/`, `/api/me/access-log/`.
 
+## Consent-based contact and messaging
+
+- Researchers search **de-identified** patients: a pseudonym ("Patient P-0042"), an age range, gender and condition.
+- A researcher sends a contact request. When accepting, the patient ticks exactly which details to share (name, exact age, conditions, allergies, family history, body measurements, email, phone). Insurance, address, emergency contacts and uploaded records are never offered. The rule lives in one place: `medconnect_app/sharing.py`.
+- Accepting opens a private chat (**Messages**). Either side can close it; the patient can change what they share at any time.
+- A researcher opening a chat is written to the patient's access log, and messages are included in the data export.
+
 ## Security status
 
 Fixed: unauthenticated patient-data search, a debug endpoint leaking all emails, hardcoded `SECRET_KEY`, `DEBUG=True`, CSRF disabled on all endpoints, plaintext passwords in logs, client-side username generation, a logout that didn't end the session, unauthenticated `/media/` file access, unrestricted upload file types, raw exception text leaking to API clients, unlimited login attempts (now throttled per IP and per account), no request limits on the rest of the API (now per user or IP, answered with 429), client IP read from the forgeable first `X-Forwarded-For` entry.

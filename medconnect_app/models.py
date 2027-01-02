@@ -575,8 +575,26 @@ class ContactRequest(models.Model):
     )
     message = models.TextField()
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default="pending")
+    # What the patient chose to show this researcher when accepting, as keys of
+    # SHAREABLE_FIELDS. Empty = only the de-identified summary (age band,
+    # gender, condition). The patient can change it at any time.
+    shared_fields = models.JSONField(default=list, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+
+    # key -> label shown to the patient. Insurance, address and emergency
+    # contacts are deliberately not offered: a researcher never needs them
+    # before the patient joins a study.
+    SHAREABLE_FIELDS = {
+        "name": "Your name",
+        "exact_age": "Your exact age (otherwise an age range)",
+        "medical_conditions": "Other medical conditions",
+        "allergies": "Allergies",
+        "family_history": "Family history",
+        "body": "Blood type, height and weight",
+        "email": "Your email address",
+        "phone": "Your phone number",
+    }
 
     class Meta:
         unique_together = ["researcher", "patient"]
@@ -586,3 +604,62 @@ class ContactRequest(models.Model):
         return (
             f"Contact request from {self.researcher.user.username} to {self.patient.user.username}"
         )
+
+
+class Conversation(models.Model):
+    """A private chat between one researcher and one patient.
+
+    It only exists after the patient ACCEPTED that researcher's contact
+    request (see api_respond_contact_request), so a researcher can never start
+    talking to a patient who has not agreed to it. Either side can close it;
+    a closed conversation stays readable but takes no new messages.
+    """
+
+    contact_request = models.OneToOneField(
+        ContactRequest, on_delete=models.CASCADE, related_name="conversation"
+    )
+    patient = models.ForeignKey(
+        Profile, on_delete=models.CASCADE, related_name="patient_conversations"
+    )
+    researcher = models.ForeignKey(
+        Profile, on_delete=models.CASCADE, related_name="researcher_conversations"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    closed_at = models.DateTimeField(null=True, blank=True)
+    closed_by = models.ForeignKey(
+        Profile, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def has_participant(self, profile):
+        return profile is not None and profile.id in (self.patient_id, self.researcher_id)
+
+    def other_party(self, profile):
+        return self.researcher if profile.id == self.patient_id else self.patient
+
+    def __str__(self):
+        return f"Conversation {self.id}: {self.researcher} <-> {self.patient}"
+
+
+class Message(models.Model):
+    """One text message in a Conversation. Plain text only: no HTML, no files."""
+
+    MAX_LENGTH = 2000
+
+    conversation = models.ForeignKey(
+        Conversation, on_delete=models.CASCADE, related_name="messages"
+    )
+    sender = models.ForeignKey(Profile, on_delete=models.CASCADE, related_name="sent_messages")
+    body = models.TextField(max_length=MAX_LENGTH)
+    created_at = models.DateTimeField(auto_now_add=True)
+    # Set when the OTHER participant first loads the thread after it arrived.
+    read_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["created_at", "id"]
+        indexes = [models.Index(fields=["conversation", "created_at"])]
+
+    def __str__(self):
+        return f"Message {self.id} in conversation {self.conversation_id}"

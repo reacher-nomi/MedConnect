@@ -20,6 +20,7 @@ import {
   useAppointments, useCreateAppointment, useUpdateAppointment, useDeleteAppointment,
 } from '../../features/appointments/queries';
 import { useContactRequests, useRespondToContactRequest } from '../../features/notifications/queries';
+import { AcceptContactDialog } from '../messaging/AcceptContactDialog';
 import { formatDate, formatDateTime, isUpcoming, pluralise, relativeDay } from '../../lib/dates';
 import type { Profile } from '../../types/data';
 
@@ -52,6 +53,11 @@ const PatientDashboard: React.FC = () => {
   const updateAppointment = useUpdateAppointment();
   const deleteAppointment = useDeleteAppointment();
   const respond = useRespondToContactRequest();
+  const [accepting, setAccepting] = useState<{
+    id: string;
+    researcherName?: string;
+    message?: string;
+  } | null>(null);
 
   const [pendingDelete, setPendingDelete] = useState<string | null>(null);
   const [showAppointmentModal, setShowAppointmentModal] = useState(false);
@@ -197,9 +203,15 @@ const PatientDashboard: React.FC = () => {
   };
 
   const handleRespond = async (id: string, response: 'accept' | 'decline') => {
+    if (response === 'accept') {
+      // Consent step: the dialog asks what to share, then opens the chat.
+      const r = pendingRequests.find((x) => x.id === id);
+      setAccepting({ id, researcherName: r?.researcherName, message: r?.message });
+      return;
+    }
     try {
       await respond.mutateAsync({ requestId: id, response });
-      toast.success(response === 'accept' ? 'Request accepted' : 'Request declined');
+      toast.success('Request declined');
     } catch (err) {
       toast.error('Could not respond', err instanceof Error ? err.message : undefined);
     }
@@ -337,7 +349,7 @@ const PatientDashboard: React.FC = () => {
           <BentoCard
             span={2}
             title="Contact requests"
-            description="Researchers asking to view your profile"
+            description="Researchers who would like to talk to you"
             icon={Users}
           >
             <ul className="divide-y divide-line">
@@ -483,6 +495,8 @@ const PatientDashboard: React.FC = () => {
         pending={deleteRecord.isPending}
         onConfirm={confirmDelete}
       />
+
+      <AcceptContactDialog request={accepting} onClose={() => setAccepting(null)} />
     </div>
   );
 };

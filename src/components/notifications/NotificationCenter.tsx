@@ -2,12 +2,13 @@ import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   ArrowRight, Check, ClipboardCheck, FlaskConical, Inbox, MessageSquare, UserPlus, Users, X,
-} from 'lucide-react';
+MessageCircle, } from 'lucide-react';
 import { Dialog } from '../ui/Dialog';
 import { Button } from '../ui/Button';
 import { Badge } from '../ui/Card';
 import { CardSkeleton, EmptyState } from '../ui/DataStates';
 import { useToast } from '../ui/Toast';
+import { AcceptContactDialog } from '../messaging/AcceptContactDialog';
 import { useAuth } from '../../contexts/AuthContext';
 import { relativeDay, formatDate, pluralise } from '../../lib/dates';
 import {
@@ -39,6 +40,7 @@ const KIND_META: Record<NotificationKind, { icon: React.ElementType; label: stri
   join_approved:    { icon: Users,          label: 'Community',       tone: 'success' },
   study_applicant:  { icon: ClipboardCheck, label: 'New applicant',   tone: 'warning' },
   study_decision:   { icon: FlaskConical,   label: 'Study update',    tone: 'info'    },
+  message:          { icon: MessageCircle,  label: 'Message',         tone: 'info'    },
 };
 
 const NotificationCenter: React.FC<Props> = ({ isOpen, onClose }) => {
@@ -51,12 +53,28 @@ const NotificationCenter: React.FC<Props> = ({ isOpen, onClose }) => {
   const items = data?.notifications ?? [];
   const actionable = data?.actionableCount ?? 0;
 
+  // Accepting is a consent step with its own dialog (what to share).
+  const [accepting, setAccepting] = React.useState<{
+    id: string;
+    researcherName?: string;
+    message?: string;
+  } | null>(null);
+
   const handleRespond = async (n: AppNotification, decision: 'accept' | 'decline') => {
     // ids are prefixed by source ("contact-12") so they're unique across kinds.
     const requestId = n.id.replace(/^contact-/, '');
+    if (decision === 'accept') {
+      onClose();
+      setAccepting({
+        id: requestId,
+        researcherName: n.title.replace(/ wants to contact you$/, ''),
+        message: n.body,
+      });
+      return;
+    }
     try {
       await respond.mutateAsync({ requestId, response: decision });
-      toast.success(decision === 'accept' ? 'Request accepted' : 'Request declined');
+      toast.success('Request declined');
     } catch (err) {
       toast.error('Could not respond', err instanceof Error ? err.message : undefined);
     }
@@ -68,6 +86,7 @@ const NotificationCenter: React.FC<Props> = ({ isOpen, onClose }) => {
   };
 
   return (
+    <>
     <Dialog
       open={isOpen}
       onOpenChange={(open) => !open && onClose()}
@@ -148,7 +167,7 @@ const NotificationCenter: React.FC<Props> = ({ isOpen, onClose }) => {
                           </Button>
                         </div>
                         <p className="mt-2 text-caption text-fg-subtle">
-                          Accepting lets them see your profile. Your medical records stay private.
+                          Accepting opens a private chat. You choose what they can see.
                         </p>
                       </>
                     ) : (
@@ -174,6 +193,8 @@ const NotificationCenter: React.FC<Props> = ({ isOpen, onClose }) => {
         </ul>
       )}
     </Dialog>
+    <AcceptContactDialog request={accepting} onClose={() => setAccepting(null)} />
+    </>
   );
 };
 

@@ -18,6 +18,7 @@ import ProfilePage from './pages/ProfilePage';
 import SearchPage from './pages/SearchPage';
 import StudiesPage from './pages/StudiesPage';
 import CommunityPage from './pages/CommunityPage';
+import MessagesPage from './pages/MessagesPage';
 
 /**
  * Provider order matters:
@@ -67,6 +68,7 @@ function App() {
                   <Route path="/dashboard" element={<Dashboard />} />
                   <Route path="/profile" element={<ProfilePage />} />
                   <Route path="/community/:communityId?" element={<CommunityPage />} />
+                  <Route path="/messages/:conversationId?" element={<MessagesPage />} />
                 </Route>
 
                 {/* Patient-only. NOTE: this is UX routing, not security —

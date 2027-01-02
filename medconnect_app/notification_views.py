@@ -13,7 +13,14 @@ from django.http import JsonResponse
 from django.views.decorators.http import require_http_methods
 
 from .api_views import require_auth
-from .models import CommunityMembership, ContactRequest, StudyParticipation
+from .models import (
+    CommunityMembership,
+    ContactRequest,
+    Conversation,
+    Message,
+    StudyParticipation,
+)
+from .sharing import patient_display_name
 
 
 def _iso(value):
@@ -60,22 +67,58 @@ def api_notifications(request):
             .select_related("patient__user")
             .order_by("-updated_at")[:10]
         ):
-            name = r.patient.user.get_full_name() or r.patient.user.username
+            # Only the name the patient chose to share (sharing.py).
+            name = patient_display_name(r.patient, r)
             items.append(
                 {
                     "id": f"contact-{r.id}",
                     "kind": "contact_response",
                     "title": f"{name} {r.status} your contact request",
                     "body": (
-                        "You can now view their profile."
+                        "You can now message them and see what they chose to share."
                         if r.status == "accepted"
                         else "They chose not to share their profile."
                     ),
-                    "actionUrl": "/search/patients",
+                    "actionUrl": (
+                        f"/messages/{r.conversation.id}"
+                        if r.status == "accepted" and hasattr(r, "conversation")
+                        else "/search/patients"
+                    ),
                     "createdAt": _iso(r.updated_at),
                     "actionable": False,
                 }
             )
+
+    # --- 1b. Unread messages -------------------------------------------------
+    # One item per conversation with something new from the other person.
+    conversations = Conversation.objects.filter(
+        **({"patient": profile} if profile.role == "patient" else {"researcher": profile})
+    ).select_related("patient__user", "researcher__user", "contact_request")
+    for conv in conversations:
+        unread = Message.objects.filter(conversation=conv, read_at__isnull=True).exclude(
+            sender=profile
+        )
+        count = unread.count()
+        if not count:
+            continue
+        latest = unread.order_by("-created_at").first()
+        other = conv.other_party(profile)
+        name = (
+            patient_display_name(other, conv.contact_request)
+            if other.id == conv.patient_id
+            else (other.user.get_full_name() or other.user.username)
+        )
+        items.append(
+            {
+                "id": f"message-{conv.id}",
+                "kind": "message",
+                "title": f"{count} new message{'s' if count > 1 else ''} from {name}",
+                "body": latest.body[:120],
+                "actionUrl": f"/messages/{conv.id}",
+                "createdAt": _iso(latest.created_at),
+                "actionable": True,
+            }
+        )
 
     # --- 2. Community join requests, for moderators --------------------------
     # The gap that started this: these existed but were invisible.

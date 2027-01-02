@@ -4,6 +4,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useStudies, useApplyToStudy } from '../features/studies/queries';
 import { useSearchPatients, useSearchResearchers } from '../features/search/queries';
 import StudyDetailModal from '../components/studies/StudyDetailModal';
+import { Link } from 'react-router-dom';
 import ContactRequestModal from '../components/notifications/ContactRequestModal';
 import { ClinicalTrial, SearchFilters } from '../types/data';
 
@@ -367,51 +368,64 @@ const SearchPage: React.FC = () => {
 
               {activeTab === 'patients' && (
                 <div>
-                  <div className="flex justify-between items-start mb-4">
-                    <div>
+                  <div className="flex justify-between items-start mb-4 gap-3">
+                    <div className="min-w-0">
                       <h3 className="text-xl font-semibold text-fg-default mb-2">
-                        Patient {item.patientId || item.id}
+                        {item.displayName ?? `Patient ${item.id}`}
                       </h3>
-                      <div className="flex items-center space-x-4 text-sm text-fg-subtle">
-                        {item.age && <span>{item.age} years old</span>}
-                        {item.gender && <span>{item.gender}</span>}
-                        {item.location && item.location !== 'Unknown' && (
-                          <span className="flex items-center">
-                            <MapPin className="h-4 w-4 mr-1" />
-                            {item.location}
-                          </span>
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-fg-subtle">
+                        {item.shared?.age != null ? (
+                          <span>{item.shared.age} years old</span>
+                        ) : (
+                          item.ageRange && <span>{item.ageRange} years</span>
                         )}
+                        {item.gender && <span>{item.gender}</span>}
                       </div>
-                      <p className="text-fg-muted mt-2">
-                        {item.condition || 'Condition not specified'}
-                        {item.stage && item.stage !== 'Unknown' && ` - ${item.stage}`}
-                      </p>
+                      <p className="text-fg-muted mt-2">{item.condition || 'Condition not specified'}</p>
+                      {item.contactStatus === 'accepted' && (
+                        <p className="mt-2 text-footnote text-fg-subtle">
+                          {Object.keys(item.shared ?? {}).length > 0
+                            ? 'Shared details are in your chat with this patient.'
+                            : 'The patient shared no extra details yet.'}
+                        </p>
+                      )}
                     </div>
-                    <span className="px-3 py-1 rounded-full text-sm font-medium bg-accent-50 text-accent-800">
+                    <span className="shrink-0 px-3 py-1 rounded-full text-sm font-medium bg-accent-50 text-accent-800">
                       {item.matchScore || 85}% Match
                     </span>
                   </div>
-                  <div className="flex justify-between items-center">
+                  <div className="flex justify-between items-center gap-3">
                     <span className="text-sm text-fg-muted">
-                      {item.lastActive ? (
-                        `Last active: ${new Date(item.lastActive).toLocaleDateString()}`
-                      ) : (
-                        'Recently active'
-                      )}
+                      {item.contactStatus === 'none'
+                        ? 'Details stay private until the patient accepts.'
+                        : item.contactStatus === 'pending'
+                          ? 'Waiting for the patient to answer.'
+                          : item.contactStatus === 'declined'
+                            ? 'The patient declined.'
+                            : 'Connected'}
                     </span>
-                    <button
-                      className="bg-accent-600 text-fg-on-accent px-4 py-2 rounded-control hover:bg-accent-700 transition-colors"
-                      onClick={() => {
-                        setSelectedPatient({
-                          id: item.patientId || item.id,
-                          name: `Patient ${item.patientId || item.id}`,
-                          condition: item.condition
-                        });
-                        setShowContactRequest(true);
-                      }}
-                    >
-                      Request Contact
-                    </button>
+                    {item.contactStatus === 'accepted' && item.conversationId ? (
+                      <Link
+                        to={`/messages/${item.conversationId}`}
+                        className="bg-accent-600 text-fg-on-accent px-4 py-2 rounded-control hover:bg-accent-700 transition-colors"
+                      >
+                        Open chat
+                      </Link>
+                    ) : item.contactStatus === 'none' ? (
+                      <button
+                        className="bg-accent-600 text-fg-on-accent px-4 py-2 rounded-control hover:bg-accent-700 transition-colors"
+                        onClick={() => {
+                          setSelectedPatient({
+                            id: String(item.id),
+                            name: item.displayName ?? `Patient ${item.id}`,
+                            condition: item.condition,
+                          });
+                          setShowContactRequest(true);
+                        }}
+                      >
+                        Request Contact
+                      </button>
+                    ) : null}
                   </div>
                 </div>
               )}

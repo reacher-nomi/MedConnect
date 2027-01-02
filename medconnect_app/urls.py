@@ -5,6 +5,7 @@ from . import (
     community_views,
     gdpr_views,
     health_views,
+    messaging_views,
     notification_views,
     password_views,
     researcher_views,
@@ -240,5 +241,27 @@ urlpatterns = [
         "api/contact-request/<int:request_id>/respond/",
         api_views.api_respond_contact_request,
         name="api_respond_contact_request",
+    ),
+    # Sharing choices and private messages (messaging_views.py)
+    path(
+        "api/contact-request/<int:request_id>/sharing/",
+        messaging_views.api_update_sharing,
+        name="api_update_sharing",
+    ),
+    path(
+        "api/sharing/fields/",
+        messaging_views.api_shareable_fields,
+        name="api_shareable_fields",
+    ),
+    path("api/conversations/", messaging_views.api_conversations, name="api_conversations"),
+    path(
+        "api/conversations/<int:conversation_id>/messages/",
+        messaging_views.api_conversation_messages,
+        name="api_conversation_messages",
+    ),
+    path(
+        "api/conversations/<int:conversation_id>/close/",
+        messaging_views.api_close_conversation,
+        name="api_close_conversation",
     ),
 ]
