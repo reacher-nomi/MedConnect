@@ -29,6 +29,7 @@ from .models import (
     CommunityMembership,
     CommunityPost,
     ContactRequest,
+    Conversation,
     Immunization,
     MedicalRecord,
     Medication,
@@ -42,6 +43,7 @@ from .models import (
     StudyParticipation,
     VitalSigns,
 )
+from .sharing import clean_shared_fields, patient_card
 
 logger = logging.getLogger(__name__)
 
@@ -2771,8 +2773,10 @@ def api_search_patients(request):
     anonymous caller could enumerate patients. Access is now restricted to
     authenticated researchers.
 
-    Still to do (see design doc): return de-identified match candidates only,
-    and gate the clinical detail behind an accepted ContactRequest.
+    Results are de-identified (sharing.patient_card): an age range, gender and
+    condition, under a pseudonym. Anything more appears only after the patient
+    accepted this researcher's contact request, and only the details the
+    patient chose to share.
     """
     try:
         # Only researchers may search the patient directory.
@@ -2795,9 +2799,10 @@ def api_search_patients(request):
         # Apply filters
         if condition:
             patients = patients.filter(
+                # Not allergies: they say nothing about trial fit, and matching
+                # on them would let a search reveal who is allergic to what.
                 Q(cancer_type__icontains=condition)
                 | Q(medical_conditions__icontains=condition)
-                | Q(allergies__icontains=condition)
             )
 
         if gender:
@@ -2814,7 +2819,7 @@ def api_search_patients(request):
                 pass  # Invalid age range format
 
         # Limit results and create response data
-        patients = patients[:20]  # Limit to 20 results
+        patients = list(patients.select_related("profile__user")[:20])  # Limit to 20 results
 
         # AUDIT: a researcher searching the patient directory is exactly the
         # access a data subject is entitled to ask about. Record the filters
@@ -2831,34 +2836,29 @@ def api_search_patients(request):
             },
         )
 
+        # One query for this researcher's requests to the listed patients.
+        requests_by_patient = {
+            r.patient_id: r
+            for r in ContactRequest.objects.filter(
+                researcher=profile, patient__in=[p.profile for p in patients]
+            ).select_related("conversation")
+        }
+
         patients_data = []
-
         for patient in patients:
-            # Calculate age
-            age = (datetime.now().date() - patient.date_of_birth).days // 365
-
-            # Calculate match score based on search criteria
-            match_score = 85  # Base score
+            match_score = 85
             if condition and condition.lower() in patient.cancer_type.lower():
                 match_score += 10
             if condition and condition.lower() in patient.medical_conditions.lower():
                 match_score += 5
 
-            patients_data.append(
-                {
-                    "id": patient.profile.user.id,
-                    "patientId": patient.profile.user.id,
-                    "age": age,
-                    "gender": patient.gender,
-                    "location": "Location not specified",  # Could be enhanced with actual location
-                    "condition": patient.cancer_type,
-                    "stage": "Stage not specified",  # Could be enhanced with actual stage
-                    "matchScore": min(match_score, 100),
-                    "lastActive": datetime.now().isoformat(),
-                    "medical_conditions": patient.medical_conditions,
-                    "allergies": patient.allergies,
-                }
-            )
+            card = patient_card(patient.profile, requests_by_patient.get(patient.profile_id))
+            # `id` is the PROFILE id: that is what /api/contact-request/<id>/
+            # expects. It used to be the User id, which only worked while both
+            # tables happened to number rows the same way.
+            card["patientId"] = card["id"]
+            card["matchScore"] = min(match_score, 100)
+            patients_data.append(card)
 
         return JsonResponse({"success": True, "patients": patients_data})
 
@@ -3373,25 +3373,33 @@ def api_contact_requests(request):
 
         if profile.role == "researcher":
             # Get sent contact requests
-            sent_requests = ContactRequest.objects.filter(researcher=profile)
+            sent_requests = ContactRequest.objects.filter(researcher=profile).select_related(
+                "patient__user", "patient__patientprofile", "conversation"
+            )
             requests_data = []
 
             for req in sent_requests:
+                # The patient's name only if they chose to share it (sharing.py).
+                card = patient_card(req.patient, req)
                 requests_data.append(
                     {
                         "id": req.id,
                         "type": "sent",
-                        "patient_name": f"{req.patient.user.first_name} {req.patient.user.last_name}",
+                        "patient_name": card["displayName"],
                         "patient_id": req.patient.id,
+                        "patient": card,
                         "message": req.message,
                         "status": req.status,
+                        "conversation_id": card["conversationId"],
                         "created_at": req.created_at.isoformat(),
                     }
                 )
 
         elif profile.role == "patient":
             # Get received contact requests
-            received_requests = ContactRequest.objects.filter(patient=profile)
+            received_requests = ContactRequest.objects.filter(patient=profile).select_related(
+                "researcher__user", "conversation"
+            )
             requests_data = []
 
             for req in received_requests:
@@ -3403,6 +3411,10 @@ def api_contact_requests(request):
                         "researcher_id": req.researcher.id,
                         "message": req.message,
                         "status": req.status,
+                        "shared_fields": req.shared_fields,
+                        "conversation_id": (
+                            req.conversation.id if hasattr(req, "conversation") else None
+                        ),
                         "created_at": req.created_at.isoformat(),
                     }
                 )
@@ -3451,8 +3463,30 @@ def api_respond_contact_request(request, request_id):
                 status=400,
             )
 
-        contact_request.status = "accepted" if response == "accept" else "declined"
-        contact_request.save()
+        conversation_id = None
+        if response == "accept":
+            # The patient decides what this researcher may see (sharing.py).
+            fields, error = clean_shared_fields(data.get("shared_fields"))
+            if error:
+                return JsonResponse({"success": False, "message": error}, status=400)
+            with transaction.atomic():
+                contact_request.status = "accepted"
+                contact_request.shared_fields = fields
+                contact_request.save()
+                # Accepting is what opens the private chat; before this the
+                # researcher has no way to message the patient.
+                conversation, _ = Conversation.objects.get_or_create(
+                    contact_request=contact_request,
+                    defaults={
+                        "patient": contact_request.patient,
+                        "researcher": contact_request.researcher,
+                    },
+                )
+            conversation_id = conversation.id
+        else:
+            contact_request.status = "declined"
+            contact_request.shared_fields = []
+            contact_request.save()
 
         return JsonResponse(
             {
@@ -3461,6 +3495,8 @@ def api_respond_contact_request(request, request_id):
                 "contact_request": {
                     "id": contact_request.id,
                     "status": contact_request.status,
+                    "shared_fields": contact_request.shared_fields,
+                    "conversation_id": conversation_id,
                     "updated_at": contact_request.updated_at.isoformat(),
                 },
             }

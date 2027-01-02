@@ -36,19 +36,29 @@ export function useSendContactRequest() {
   return useMutation({
     mutationFn: (vars: { patientId: string; message: string }) =>
       api.sendContactRequest(vars.patientId, vars.message),
-    // notificationKeys.all covers both the aggregated feed and the
-    // contact-request list, so the bell badge updates immediately.
-    onSuccess: () => qc.invalidateQueries({ queryKey: notificationKeys.all }),
+    // Refresh the bell, and search results so the card shows "Waiting for
+    // the patient" instead of offering to send the request again.
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: notificationKeys.all });
+      qc.invalidateQueries({ queryKey: ['search'] });
+    },
   });
 }
 
 export function useRespondToContactRequest() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (vars: { requestId: string; response: 'accept' | 'decline' }) =>
-      api.respondToContactRequest(vars.requestId, vars.response),
+    mutationFn: (vars: {
+      requestId: string;
+      response: 'accept' | 'decline';
+      sharedFields?: string[];
+    }) => api.respondToContactRequest(vars.requestId, vars.response, vars.sharedFields),
     // notificationKeys.all covers both the aggregated feed and the
-    // contact-request list, so the bell badge updates immediately.
-    onSuccess: () => qc.invalidateQueries({ queryKey: notificationKeys.all }),
+    // contact-request list, so the bell badge updates immediately. Accepting
+    // also creates a conversation.
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: notificationKeys.all });
+      qc.invalidateQueries({ queryKey: ['messaging'] });
+    },
   });
 }

@@ -16,6 +16,7 @@ import json
 
 from django.contrib.auth import logout
 from django.db import transaction
+from django.db.models import Q
 from django.http import JsonResponse
 from django.views.decorators.http import require_http_methods
 
@@ -30,6 +31,7 @@ from .models import (
     Immunization,
     MedicalRecord,
     Medication,
+    Message,
     PatientProfile,
     PostComment,
     ResearcherProfile,
@@ -178,8 +180,25 @@ def api_export_my_data(request):
         ContactRequest.objects.filter(researcher=profile), "message", "status", "created_at"
     )
     data["contact_requests_received"] = rows(
-        ContactRequest.objects.filter(patient=profile), "message", "status", "created_at"
+        ContactRequest.objects.filter(patient=profile),
+        "message",
+        "status",
+        "shared_fields",
+        "created_at",
     )
+    # Every message in the user's conversations, theirs and the other side's:
+    # both are personal data of this user under Art. 15.
+    data["messages"] = [
+        {
+            "conversation_id": m.conversation_id,
+            "from_me": m.sender_id == profile.id,
+            "body": m.body,
+            "sent_at": m.created_at.isoformat(),
+        }
+        for m in Message.objects.filter(
+            Q(conversation__patient=profile) | Q(conversation__researcher=profile)
+        ).order_by("conversation_id", "created_at")
+    ]
 
     record_access(request, action="export", resource="own_data", subject_id=profile.id)
 

@@ -1436,3 +1436,179 @@ class MediaWithoutNginxTests(TestCase):
 
             r = _stream_media_file("profile_pictures/x.png")
         self.assertEqual(r["X-Accel-Redirect"], "/protected-media/profile_pictures/x.png")
+
+
+class MessagingAndSharingTests(TestCase):
+    """Patient-controlled sharing and private messages (Jan 2027)."""
+
+    def setUp(self):
+        from .models import ContactRequest
+
+        cache.clear()
+        self.patient, self.researcher, self.stranger = Client(), Client(), Client()
+        register(self.patient, "pat@example.com", "patient")
+        register(self.researcher, "res@example.com", "researcher")
+        register(self.stranger, "other@example.com", "researcher")
+        self.pat_profile = Profile.objects.get(user__email="pat@example.com")
+        pp = self.pat_profile.patientprofile
+        pp.allergies = "Penicillin"
+        pp.medical_conditions = "Type 2 diabetes"
+        pp.save()
+        self.req = ContactRequest.objects.create(
+            patient=self.pat_profile,
+            researcher=Profile.objects.get(user__email="res@example.com"),
+            message="Would you like to hear about a lymphoma study?",
+        )
+
+    def _accept(self, fields):
+        return self.patient.put(
+            f"/api/contact-request/{self.req.id}/respond/",
+            data=json.dumps({"response": "accept", "shared_fields": fields}),
+            content_type="application/json",
+        )
+
+    def _search(self):
+        r = self.researcher.get("/api/search/patients/?condition=lymphoma")
+        self.assertEqual(r.status_code, 200)
+        return next(p for p in r.json()["patients"] if p["id"] == self.pat_profile.id)
+
+    # --- sharing -----------------------------------------------------------
+    def test_search_is_de_identified_before_accepting(self):
+        card = self._search()
+        self.assertEqual(card["displayName"], f"Patient P-{self.pat_profile.id:04d}")
+        self.assertRegex(card["ageRange"], r"^\d+-\d+$")
+        self.assertEqual(card["shared"], {})
+        flat = json.dumps(card)
+        for secret in ("Penicillin", "diabetes", "pat@example.com", "Test User"):
+            self.assertNotIn(secret, flat)
+
+    def test_search_id_is_the_profile_id_contact_requests_expect(self):
+        card = self._search()
+        self.assertEqual(card["patientId"], self.pat_profile.id)
+
+    def test_researcher_sees_only_what_the_patient_ticked(self):
+        r = self._accept(["name", "allergies"])
+        self.assertEqual(r.status_code, 200, r.content)
+        card = self._search()
+        self.assertEqual(card["displayName"], "Test User")
+        self.assertEqual(card["shared"]["allergies"], "Penicillin")
+        self.assertNotIn("medicalConditions", card["shared"])
+        self.assertNotIn("email", card["shared"])
+
+    def test_patient_can_change_sharing_later(self):
+        self._accept(["name", "allergies"])
+        r = self.patient.put(
+            f"/api/contact-request/{self.req.id}/sharing/",
+            data=json.dumps({"shared_fields": ["email"]}),
+            content_type="application/json",
+        )
+        self.assertEqual(r.status_code, 200)
+        card = self._search()
+        self.assertNotIn("allergies", card["shared"])
+        self.assertEqual(card["shared"]["email"], "pat@example.com")
+        self.assertTrue(card["displayName"].startswith("Patient P-"))
+
+    def test_unknown_sharing_field_is_rejected(self):
+        r = self._accept(["insurance_number"])
+        self.assertEqual(r.status_code, 400)
+        self.req.refresh_from_db()
+        self.assertEqual(self.req.status, "pending")
+
+    def test_researcher_cannot_change_sharing(self):
+        self._accept([])
+        r = self.researcher.put(
+            f"/api/contact-request/{self.req.id}/sharing/",
+            data=json.dumps({"shared_fields": ["name", "email"]}),
+            content_type="application/json",
+        )
+        self.assertEqual(r.status_code, 404)
+
+    def test_sent_requests_do_not_reveal_the_name_before_consent(self):
+        rows = self.researcher.get("/api/contact-requests/").json()["contact_requests"]
+        self.assertTrue(rows[0]["patient_name"].startswith("Patient P-"))
+
+    # --- messaging ---------------------------------------------------------
+    def test_no_conversation_before_accepting(self):
+        self.assertEqual(self.researcher.get("/api/conversations/").json()["conversations"], [])
+
+    def test_accepting_opens_a_chat_both_sides_can_use(self):
+        conv_id = self._accept([]).json()["contact_request"]["conversation_id"]
+        url = f"/api/conversations/{conv_id}/messages/"
+        r = self.researcher.post(
+            url,
+            data=json.dumps({"body": "Hello, thanks for accepting!"}),
+            content_type="application/json",
+        )
+        self.assertEqual(r.status_code, 200, r.content)
+        r = self.patient.post(
+            url, data=json.dumps({"body": "Hi, happy to talk."}), content_type="application/json"
+        )
+        self.assertEqual(r.status_code, 200)
+
+        thread = self.patient.get(url).json()
+        self.assertEqual([m["mine"] for m in thread["messages"]], [False, True])
+        self.assertEqual(thread["conversation"]["with"]["role"], "researcher")
+
+    def test_unread_count_and_bell_clear_after_reading(self):
+        conv_id = self._accept([]).json()["contact_request"]["conversation_id"]
+        self.researcher.post(
+            f"/api/conversations/{conv_id}/messages/",
+            data=json.dumps({"body": "Hello"}),
+            content_type="application/json",
+        )
+        convs = self.patient.get("/api/conversations/").json()["conversations"]
+        self.assertEqual(convs[0]["unread"], 1)
+        kinds = [n["kind"] for n in self.patient.get("/api/notifications/").json()["notifications"]]
+        self.assertIn("message", kinds)
+
+        self.patient.get(f"/api/conversations/{conv_id}/messages/")
+        self.assertEqual(
+            self.patient.get("/api/conversations/").json()["conversations"][0]["unread"], 0
+        )
+
+    def test_outsider_gets_404_for_read_and_write(self):
+        conv_id = self._accept([]).json()["contact_request"]["conversation_id"]
+        url = f"/api/conversations/{conv_id}/messages/"
+        self.assertEqual(self.stranger.get(url).status_code, 404)
+        r = self.stranger.post(
+            url, data=json.dumps({"body": "hi"}), content_type="application/json"
+        )
+        self.assertEqual(r.status_code, 404)
+
+    def test_closed_conversation_takes_no_new_messages(self):
+        conv_id = self._accept([]).json()["contact_request"]["conversation_id"]
+        self.assertEqual(self.patient.post(f"/api/conversations/{conv_id}/close/").status_code, 200)
+        r = self.researcher.post(
+            f"/api/conversations/{conv_id}/messages/",
+            data=json.dumps({"body": "Still there?"}),
+            content_type="application/json",
+        )
+        self.assertEqual(r.status_code, 400)
+
+    def test_empty_and_too_long_messages_are_rejected(self):
+        conv_id = self._accept([]).json()["contact_request"]["conversation_id"]
+        url = f"/api/conversations/{conv_id}/messages/"
+        for body in ["   ", "x" * 2001]:
+            r = self.patient.post(
+                url, data=json.dumps({"body": body}), content_type="application/json"
+            )
+            self.assertEqual(r.status_code, 400)
+
+    def test_researcher_reading_a_thread_is_audited(self):
+        conv_id = self._accept([]).json()["contact_request"]["conversation_id"]
+        self.researcher.get(f"/api/conversations/{conv_id}/messages/")
+        self.assertTrue(
+            AccessLog.objects.filter(
+                resource="conversation", subject_id=self.pat_profile.id
+            ).exists()
+        )
+
+    def test_messages_are_in_the_data_export(self):
+        conv_id = self._accept([]).json()["contact_request"]["conversation_id"]
+        self.researcher.post(
+            f"/api/conversations/{conv_id}/messages/",
+            data=json.dumps({"body": "Hello from the study team"}),
+            content_type="application/json",
+        )
+        export = self.patient.get("/api/me/export/").json()["data"]
+        self.assertEqual(export["messages"][0]["body"], "Hello from the study team")

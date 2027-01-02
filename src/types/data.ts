@@ -196,17 +196,27 @@ export interface ContactInfo {
   phone: string;
 }
 
+/**
+ * A patient as a researcher's search shows them: de-identified unless the
+ * patient accepted this researcher's contact request, and then only the
+ * details they chose (see medconnect_app/sharing.py).
+ */
 export interface PatientMatch {
-  id: string;
-  patientId: string;
-  age: number;
-  gender: string;
-  condition: string;
-  stage?: string;
-  location: string;
+  id: number;
+  patientId: number;
+  displayName: string;
+  ageRange: string | null;
+  gender: string | null;
+  condition: string | null;
   matchScore: number;
-  eligibleStudies: string[];
-  lastActive: string;
+  contactStatus: 'none' | 'pending' | 'accepted' | 'declined';
+  contactRequestId: number | null;
+  conversationId: number | null;
+  shared: Record<string, string | number | null | undefined>;
+  /** Old fields some screens still read; no longer sent by the API. */
+  location?: string;
+  stage?: string;
+  lastActive?: string;
 }
 
 export interface ResearcherMatch {
