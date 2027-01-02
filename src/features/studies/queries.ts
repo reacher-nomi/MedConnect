@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { notificationKeys } from '../notifications/queries';
 import * as api from './api';
 
 export const studyKeys = {
@@ -85,6 +86,8 @@ export function useUpdateApplicantStatus(studyId: string) {
       qc.invalidateQueries({ queryKey: studyKeys.applicants(studyId) });
       // Enrolling/withdrawing changes current_enrollment on the study itself.
       qc.invalidateQueries({ queryKey: studyKeys.all });
+      // A decided applicant is no longer waiting in the bell.
+      qc.invalidateQueries({ queryKey: notificationKeys.all });
     },
   });
 }

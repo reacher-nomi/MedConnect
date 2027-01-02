@@ -328,6 +328,10 @@ SESSION_SAVE_EVERY_REQUEST = True
 # Media files
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
+# True when nginx sits in front and serves protected files via X-Accel-Redirect
+# (docker-compose.prod.yml). Render has no nginx: set MEDIA_X_ACCEL=false there
+# so Django streams the file itself after the ownership check.
+MEDIA_X_ACCEL = env_bool("MEDIA_X_ACCEL", True)
 
 # Default primary key field type
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field

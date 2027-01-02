@@ -59,6 +59,9 @@ services:
       # lockout and the rate limiter.
       - key: CLIENT_IP_HEADER
         value: "HTTP_TRUE_CLIENT_IP"
+      # No nginx on Render, so Django streams uploaded files itself.
+      - key: MEDIA_X_ACCEL
+        value: "false"
       # Render's managed Postgres exposes these as discrete fields (in
       # addition to a combined connection string), which is exactly what
       # settings.py's POSTGRES_* handling already expects - no code change

@@ -10,6 +10,7 @@
  *   - no loading or error states anywhere.
  */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { notificationKeys } from '../notifications/queries';
 import * as api from './api';
 
 
@@ -80,8 +81,13 @@ export function useRespondToJoinRequest(communityId: string) {
   return useMutation({
     mutationFn: (vars: { membershipId: string; decision: 'approve' | 'reject' }) =>
       api.respondToJoinRequest(communityId, vars.membershipId, vars.decision),
-    // Approving changes the queue, the member list and the member count.
-    onSuccess: () => qc.invalidateQueries({ queryKey: communityKeys.all }),
+    // Approving changes the queue, the member list and the member count, and
+    // removes the request from the bell. Without the second line the bell kept
+    // showing "asked to join" until its next 45 s poll.
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: communityKeys.all });
+      qc.invalidateQueries({ queryKey: notificationKeys.all });
+    },
   });
 }
 
